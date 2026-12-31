@@ -629,7 +629,7 @@ export function renderHabitat(root) {
                <ul style="margin:0;padding-left:18px;font-size:12px;color:#fca5a5;line-height:1.5;max-height:220px;overflow-y:auto">${errors.map(err => `<li>${err}</li>`).join('')}</ul>`
           }
           <div style="display:flex;justify-content:flex-end;margin-top:14px">
-            <button type="button" id="ares-save-ok" class="button" style="padding:6px 14px;font-size:12px">Понятно</button>
+            <button type="button" id="ares-save-ok" class="button" style="padding:6px 14px;font-size:12px${ok ? ';background:rgba(34,197,94,0.18);border-color:#22c55e;color:#4ade80' : ''}">Понятно</button>
           </div>
         </div>
       `;

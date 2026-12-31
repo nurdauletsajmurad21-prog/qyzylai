@@ -4,6 +4,7 @@ const MIN_ELEV_M = -8200;
 const MAX_ELEV_M = 21200;
 const ELEV_SPAN = MAX_ELEV_M - MIN_ELEV_M;
 
+let cachedInt16 = null;
 let cachedImageData = null;
 let cachedWidth = 0;
 let cachedHeight = 0;
@@ -100,10 +101,33 @@ function tryLoadImage(url) {
 }
 
 export async function initTerrainHeightmap() {
-  if (cachedImageData) return { source: activeSource, width: cachedWidth, height: cachedHeight };
+  if (cachedInt16 || cachedImageData) return { source: activeSource, width: cachedWidth, height: cachedHeight };
   if (loadPromise) return loadPromise;
 
   loadPromise = (async () => {
+    // 1. Prefer exact 16-bit NASA PDS MEGDR topography grid (megt90n000cb.img: 1440x720 Int16BE, meters)
+    try {
+      const resp = await fetch('./assets/megt90n000cb.img');
+      if (resp.ok) {
+        const buf = await resp.arrayBuffer();
+        if (buf.byteLength === 1440 * 720 * 2) {
+          const view = new DataView(buf);
+          const arr = new Int16Array(1440 * 720);
+          for (let i = 0; i < arr.length; i++) {
+            arr[i] = view.getInt16(i * 2, false); // big-endian signed meters
+          }
+          cachedInt16 = arr;
+          cachedWidth = 1440;
+          cachedHeight = 720;
+          activeSource = 'MOLA DEM';
+          return { source: activeSource, width: cachedWidth, height: cachedHeight };
+        }
+      }
+    } catch {
+      // Fall through to PNG/JPG or procedural fallback
+    }
+
+    // 2. Fallback to 8-bit grayscale PNG/JPG heightmap
     const candidates = ['./assets/mola_dem.png', './assets/mola_dem.jpg'];
     for (const url of candidates) {
       try {
@@ -142,6 +166,17 @@ function sampleImageBilinear(lat, lon) {
   const tx = fx - x0;
   const ty = fy - y0;
 
+  if (cachedInt16) {
+    const px = (x, y) => cachedInt16[y * cachedWidth + x];
+    const v00 = px(x0, y0);
+    const v10 = px(x1, y0);
+    const v01 = px(x0, y1);
+    const v11 = px(x1, y1);
+    const top = v00 + (v10 - v00) * tx;
+    const bot = v01 + (v11 - v01) * tx;
+    return top + (bot - top) * ty;
+  }
+
   const data = cachedImageData.data;
   const px = (x, y) => data[(y * cachedWidth + x) * 4]; // R channel (grayscale)
   const v00 = px(x0, y0);
@@ -169,7 +204,7 @@ export function sampleTerrainPatch(lat, lon, options = {}) {
   const cosLat = Math.max(0.2, Math.cos((cLat * Math.PI) / 180));
   const halfLonDeg = halfSpanDeg / cosLat;
 
-  const useDem = !!cachedImageData;
+  const useDem = !!(cachedInt16 || cachedImageData);
   const elevations = new Float32Array(gridSize * gridSize);
 
   for (let row = 0; row < gridSize; row++) {
