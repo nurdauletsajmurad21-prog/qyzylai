@@ -654,10 +654,20 @@ export function renderHabitat(root) {
     b.onclick = () => {
       const type = b.dataset.fsExtra;
       window.__aresExtras = window.__aresExtras || [];
-      const key = `extra_${type}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-      window.__aresExtras.push({ key, type, x: 0, z: 0, ry: 0 });
       window.__aresPos = window.__aresPos || {};
-      window.__aresPos[key] = { x: 0, z: 0, ry: 0 };
+      const key = `extra_${type}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      const existing = Object.values(window.__aresPos);
+      let sx = 0, sz = 0;
+      for (let i = 0; i < 48; i++) {
+        const ang = i * 0.9;
+        const rad = i === 0 ? 0 : 4.5 + Math.floor(i / 6) * 3.8;
+        const cx = Math.round(Math.cos(ang) * rad);
+        const cz = Math.round(Math.sin(ang) * rad);
+        const busy = existing.some(p => Math.hypot((p.x || 0) - cx, (p.z || 0) - cz) < 3.6);
+        if (!busy) { sx = cx; sz = cz; break; }
+      }
+      window.__aresExtras.push({ key, type, x: sx, z: sz, ry: 0 });
+      window.__aresPos[key] = { x: sx, z: sz, ry: 0 };
       buildScene(root.querySelector('#habitat-canvas'), sim);
     };
   });
@@ -838,35 +848,177 @@ function buildScene(container, sim) {
     window.__aresPos[posKey] = { x: px, z: pz, ry: g.rotation.y };
     domePositions.push({ x: px, z: pz, type });
 
+    const ringR = idx === 0 ? 2.75 : 2.3;
+    const domeRadius = idx === 0 ? 2.35 : 1.95;
+    const ts = 0.92 + (state.habitat.shieldingM - 0.5) * 0.06;
+
+    // Shared heavy foundation platform
     const ring = new T.Mesh(
-      new T.CylinderGeometry(idx === 0 ? 2.75 : 2.3, idx === 0 ? 2.95 : 2.5, 0.5, 32),
-      new T.MeshStandardMaterial({ color: 0x25313a, metalness: 0.7, roughness: 0.45 })
+      new T.CylinderGeometry(ringR, ringR + 0.22, 0.5, 32),
+      new T.MeshStandardMaterial({ color: 0x25313a, metalness: 0.72, roughness: 0.42 })
     );
     ring.position.y = 0.25;
+    ring.castShadow = true;
+    ring.receiveShadow = true;
     g.add(ring);
 
-    const domeRadius = idx === 0 ? 2.35 : 1.95;
-    const dome = new T.Mesh(
-      new T.SphereGeometry(domeRadius, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2),
-      new T.MeshStandardMaterial({
-        color: colors[type],
-        roughness: 0.58,
-        metalness: 0.14,
-        transparent: type === 'research',
-        opacity: type === 'research' ? 0.74 : 1,
-        emissive: colors[type],
-        emissiveIntensity: 0.1
-      })
-    );
-    dome.position.y = 0.5;
-    const ts = 0.92 + (state.habitat.shieldingM - 0.5) * 0.06;
-    if (type === 'living') dome.scale.set(ts, ts, ts);
-    g.add(dome);
+    if (type === 'living') {
+      // Pressurized habitat dome with regolith thermal shell, structural ribs, warm portholes, airlock & comms mast
+      // Added directly to `g` (no nested Group) so raycast drag always moves the entire module together.
+      const shell = new T.Mesh(
+        new T.SphereGeometry(domeRadius, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2),
+        new T.MeshStandardMaterial({ color: 0xd9cfc3, roughness: 0.72, metalness: 0.08 })
+      );
+      shell.position.y = 0.5;
+      shell.castShadow = true;
+      shell.receiveShadow = true;
+      g.add(shell);
+
+      // Lower reinforced skirt band
+      const skirt = new T.Mesh(
+        new T.CylinderGeometry(domeRadius + 0.02, domeRadius + 0.08, 0.55, 32),
+        new T.MeshStandardMaterial({ color: 0x9b8e7f, roughness: 0.8, metalness: 0.12 })
+      );
+      skirt.position.y = 0.77;
+      g.add(skirt);
+
+      // Structural titanium arch ribs (3 crossing arches)
+      const ribMat = new T.MeshStandardMaterial({ color: 0x475569, metalness: 0.78, roughness: 0.35 });
+      for (let r = 0; r < 3; r++) {
+        const rib = new T.Mesh(new T.TorusGeometry(domeRadius + 0.015, 0.055, 8, 32, Math.PI), ribMat);
+        rib.position.y = 0.5;
+        rib.rotation.y = (r * Math.PI) / 3;
+        g.add(rib);
+      }
+
+      // Warm glowing round porthole windows around the habitat
+      const winFrameMat = new T.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
+      const winGlassMat = new T.MeshStandardMaterial({ color: 0xffd599, emissive: 0xffb347, emissiveIntensity: 0.85, roughness: 0.2 });
+      const winCount = 6;
+      for (let w = 0; w < winCount; w++) {
+        const ang = (w / winCount) * Math.PI * 2 + 0.35;
+        const wx = Math.cos(ang) * (domeRadius - 0.12);
+        const wz = Math.sin(ang) * (domeRadius - 0.12);
+        const wf = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 16), winFrameMat);
+        wf.position.set(wx, 1.18, wz);
+        wf.lookAt(wx * 2, 1.18, wz * 2);
+        wf.rotateX(Math.PI / 2);
+        g.add(wf);
+        const wg = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, 0.14, 16), winGlassMat);
+        wg.position.set(wx, 1.18, wz);
+        wg.lookAt(wx * 2, 1.18, wz * 2);
+        wg.rotateX(Math.PI / 2);
+        g.add(wg);
+      }
+
+      // Top cupola cap & comms mast
+      const cap = new T.Mesh(
+        new T.CylinderGeometry(0.42, 0.56, 0.28, 16),
+        new T.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.35 })
+      );
+      cap.position.y = 0.5 + domeRadius - 0.05;
+      g.add(cap);
+      const mast = new T.Mesh(new T.CylinderGeometry(0.035, 0.05, 1.15, 8), ribMat);
+      mast.position.set(0.18, 0.5 + domeRadius + 0.55, 0);
+      g.add(mast);
+      const beacon = new T.Mesh(
+        new T.SphereGeometry(0.08, 10, 10),
+        new T.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.2 })
+      );
+      beacon.position.set(0.18, 0.5 + domeRadius + 1.12, 0);
+      g.add(beacon);
+    } else if (type === 'research') {
+      // High-tech science lab: white pressurized base + glowing translucent geodesic glass dome + inner core + comm dish
+      const labBase = new T.Mesh(
+        new T.CylinderGeometry(domeRadius + 0.05, domeRadius + 0.1, 0.72, 24),
+        new T.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.35 })
+      );
+      labBase.position.y = 0.86;
+      labBase.castShadow = true;
+      g.add(labBase);
+
+      // Glowing inner lab core / bio-rack visible through the glass dome
+      const innerCore = new T.Mesh(
+        new T.CylinderGeometry(0.58, 0.72, 0.95, 12),
+        new T.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x14b8a6, emissiveIntensity: 0.65, roughness: 0.25 })
+      );
+      innerCore.position.y = 1.35;
+      g.add(innerCore);
+
+      // Translucent glass skylight dome
+      const glass = new T.Mesh(
+        new T.SphereGeometry(domeRadius * 0.96, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+        new T.MeshStandardMaterial({ color: 0x5eead4, roughness: 0.12, metalness: 0.18, transparent: true, opacity: 0.42, emissive: 0x0f766e, emissiveIntensity: 0.25 })
+      );
+      glass.position.y = 1.15;
+      g.add(glass);
+
+      // Geodesic wireframe overlay
+      const cage = new T.Mesh(
+        new T.SphereGeometry(domeRadius * 0.97, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+        new T.MeshBasicMaterial({ color: 0x99f6e4, wireframe: true, transparent: true, opacity: 0.55 })
+      );
+      cage.position.y = 1.15;
+      g.add(cage);
+
+      // Side comms dish & sensor mast
+      const dishPole = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 1.35, 8), new T.MeshStandardMaterial({ color: 0x475569, metalness: 0.7 }));
+      dishPole.position.set(domeRadius * 0.78, 1.75, 0.25);
+      g.add(dishPole);
+      const dish = new T.Mesh(
+        new T.SphereGeometry(0.45, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+        new T.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.5, side: T.DoubleSide })
+      );
+      dish.position.set(domeRadius * 0.78, 2.42, 0.25);
+      dish.rotation.x = Math.PI * 0.72;
+      dish.rotation.z = -0.35;
+      g.add(dish);
+    } else {
+      // Heavy industrial Storage bunker: ribbed octagonal cargo hall + side tanks + hazard stripe + wide cargo bay door
+      const bunker = new T.Mesh(
+        new T.CylinderGeometry(domeRadius * 0.92, domeRadius * 1.02, 1.55, 8),
+        new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.58, metalness: 0.62 })
+      );
+      bunker.position.y = 1.28;
+      bunker.rotation.y = Math.PI / 8;
+      bunker.castShadow = true;
+      g.add(bunker);
+
+      // Armored sloped roof plate
+      const roof = new T.Mesh(
+        new T.CylinderGeometry(domeRadius * 0.62, domeRadius * 0.95, 0.55, 8),
+        new T.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.7 })
+      );
+      roof.position.y = 2.32;
+      roof.rotation.y = Math.PI / 8;
+      g.add(roof);
+
+      // Yellow/amber industrial hazard band
+      const band = new T.Mesh(
+        new T.CylinderGeometry(domeRadius * 0.96, domeRadius * 0.97, 0.16, 8),
+        new T.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.4 })
+      );
+      band.position.y = 1.85;
+      band.rotation.y = Math.PI / 8;
+      g.add(band);
+
+      // Twin pressurized cylindrical cargo tanks on the sides
+      const tankMat = new T.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.78 });
+      [-1, 1].forEach(side => {
+        const tank = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 1.35, 16), tankMat);
+        tank.position.set(side * (domeRadius * 0.92), 1.15, 0);
+        g.add(tank);
+        const cap = new T.Mesh(new T.SphereGeometry(0.42, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), tankMat);
+        cap.position.set(side * (domeRadius * 0.92), 1.82, 0);
+        g.add(cap);
+      });
+
+    }
 
     const glowMat = new T.MeshBasicMaterial({ color: colors[type] });
-    const strip = new T.Mesh(new T.TorusGeometry(domeRadius + 0.04, 0.075, 10, 36), glowMat);
+    const strip = new T.Mesh(new T.TorusGeometry(ringR - 0.12, 0.065, 10, 36), glowMat);
     strip.rotation.x = Math.PI / 2;
-    strip.position.y = 0.68;
+    strip.position.y = 0.52;
     g.add(strip);
     statusRings.push({ mat: glowMat, baseColor: colors[type], type });
 
@@ -931,6 +1083,35 @@ function buildScene(container, sim) {
       g.add(arc);
     } else {
       addSeg(ax, az, bx, bz);
+    }
+
+    // Automatic pressurized docking airlock collar at each corridor end, facing the corridor direction
+    if (kind === 'corridor') {
+      const dockMat = new T.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.38 });
+      const dockTrimMat = new T.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.65, roughness: 0.3 });
+      const addDock = (ex, ez, tx, tz, offset = 1.92) => {
+        const dx = tx - ex;
+        const dz = tz - ez;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.2) return;
+        const ux = dx / len;
+        const uz = dz / len;
+        const collar = new T.Mesh(new T.BoxGeometry(1.18, 1.18, 0.52), dockMat);
+        collar.position.set(ex + ux * offset, y, ez + uz * offset);
+        collar.rotation.y = Math.atan2(ux, uz);
+        g.add(collar);
+        const strip = new T.Mesh(new T.BoxGeometry(1.22, 0.1, 0.14), dockTrimMat);
+        strip.position.set(ex + ux * (offset + 0.12), y + 0.62, ez + uz * (offset + 0.12));
+        strip.rotation.y = Math.atan2(ux, uz);
+        g.add(strip);
+      };
+      if (bendR > 0.15) {
+        addDock(ax, az, cx, cz);
+        addDock(bx, bz, cx, cz);
+      } else {
+        addDock(ax, az, bx, bz);
+        addDock(bx, bz, ax, az);
+      }
     }
 
     base.add(g);
