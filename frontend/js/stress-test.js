@@ -1,12 +1,17 @@
-import { state, update } from './state.js';
+import { state, update, subscribe } from './state.js';
 import { simulate, assumptions } from './models.js';
 
 let chart;
 let lineChart;
 let stressCleanup = () => {};
 let stressStateSetter = null;
+let stressUnsub = null;
 
 export function disposeStress() {
+  if (stressUnsub) {
+    stressUnsub();
+    stressUnsub = null;
+  }
   chart?.destroy();
   chart = null;
   lineChart?.destroy();

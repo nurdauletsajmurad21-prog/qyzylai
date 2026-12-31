@@ -302,6 +302,18 @@ export function renderHabitat(root) {
         .join('');
     }
     buildScene(root.querySelector('#habitat-canvas'), sim);
+
+    // Mirror summary into state.habitat (keeping window.__ares* intact for 3D rendering)
+    const extras = window.__aresExtras || [];
+    const livingCount = Number(state.habitat.modules?.living) || 0;
+    const solarCount = extras.filter(e => e.type === 'solar_field').length;
+    const batteryCount = extras.filter(e => e.type === 'battery').length;
+    update('habitat.crew', livingCount * 6);
+    update('habitat.panels', solarCount);
+    update('habitat.batteryKWh', batteryCount > 0 ? batteryCount * 60 : (state.habitat.batteryKWh || 120));
+    update('habitat.hasShelter', extras.some(e => e.type === 'shelter'));
+    update('habitat.hasKilopower', extras.some(e => e.type === 'kilopower'));
+    update('habitat.hasGreenhouse', extras.some(e => e.type === 'greenhouse'));
   };
 
   // AI Base Auto-Generator Modal
@@ -1124,13 +1136,6 @@ function buildScene(container, sim) {
     const p2 = window.__aresPos?.[k2];
     if (p1 && p2) { addTube(p1, p2, drawn++, linkIdx, kind); }
   });
-  if (sim.showInfra && drawn < corridorCount) {
-    for (let i = drawn; i < corridorCount; i++) {
-      if (domePositions.length > 1 && i < domePositions.length - 1) {
-        addTube(domePositions[0], domePositions[i + 1], i);
-      }
-    }
-  }
 
   // Render user-placed extra elements with rich, multi-part 3D designs
   const metal = (c = 0x334155, r = 0.4, m = 0.7) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
