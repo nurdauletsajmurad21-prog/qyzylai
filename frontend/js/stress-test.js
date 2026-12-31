@@ -142,7 +142,7 @@ function computeSimulation() {
     issues.push('Высокий риск радиации: отсутствует радиационное убежище.');
   }
   if (isDust && kiloCount === 0) {
-    issues.push('Во время пылевой бури нет независимого источника энергии (Kilopower).');
+    issues.push('Во время пылевой бури нет независимого источника энергии (реактор).');
   }
   if (isTemp) {
     issues.push(`Повышенная нагрузка на обогрев куполов (+${(4.5 * k).toFixed(1)} кВт).`);
@@ -209,10 +209,10 @@ function computeSimulation() {
   if (result.netKW < 0) {
     const needKilo = Math.max(1, Math.ceil(Math.abs(result.netKW) / 10));
     recs.push({
-      text: `Дефицит ${Math.abs(result.netKW).toFixed(1)} кВт — добавьте <b>${needKilo} × Реактор Kilopower</b>.`,
+      text: `Дефицит ${Math.abs(result.netKW).toFixed(1)} кВт — добавьте <b>${needKilo} × Реактор</b>.`,
       fixType: 'kilopower',
       fixCount: needKilo,
-      fixLabel: `+${needKilo} Kilopower`
+      fixLabel: `+${needKilo} Реактор`
     });
   }
   if (result.hoursToPowerLoss && result.hoursToPowerLoss < dur) {
@@ -245,7 +245,7 @@ function computeSimulation() {
   return result;
 }
 
-function buildStressScene(container, scenario, intensity) {
+export function buildStressScene(container, scenario, intensity) {
   stressCleanup();
   stressCleanup = () => {};
   if (!container) return;
@@ -273,8 +273,8 @@ function buildStressScene(container, scenario, intensity) {
 
   const scene = new T.Scene();
   scene.background = new T.Color(0x0b1116);
-  const fog = new T.FogExp2(0x0b1116, 0.008);
-  scene.fog = fog;
+  const fog = new T.FogExp2(0x0b1116, 0);
+  scene.fog = null;
 
   const camera = new T.PerspectiveCamera(45, width / height, 0.1, 240);
   camera.position.set(16, 13, 18);
@@ -307,8 +307,78 @@ function buildStressScene(container, scenario, intensity) {
   fxLight.position.set(0, 20, 0);
   scene.add(fxLight);
 
-  const grid = new T.GridHelper(56, 56, 0x325344, 0x1b2a2c);
-  grid.position.y = -0.15;
+  // High-res seamless 2048x2048 Martian regolith ground
+  const marsCanvas = document.createElement('canvas');
+  marsCanvas.width = 2048;
+  marsCanvas.height = 2048;
+  const mctx = marsCanvas.getContext('2d');
+  mctx.fillStyle = '#6c3826';
+  mctx.fillRect(0, 0, 2048, 2048);
+  // Subtle wind-swept dunes / color patches
+  for (let i = 0; i < 260; i++) {
+    const gx = Math.random() * 2048;
+    const gy = Math.random() * 2048;
+    const gr = 70 + Math.random() * 260;
+    const g = mctx.createRadialGradient(gx, gy, 6, gx, gy, gr);
+    const warm = Math.random() > 0.45;
+    g.addColorStop(0, warm ? 'rgba(142, 74, 46, 0.22)' : 'rgba(52, 24, 16, 0.26)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    mctx.fillStyle = g;
+    mctx.beginPath();
+    mctx.arc(gx, gy, gr, 0, Math.PI * 2);
+    mctx.fill();
+  }
+  // Small soft crater shadows
+  for (let i = 0; i < 45; i++) {
+    const cx = Math.random() * 2048;
+    const cy = Math.random() * 2048;
+    const cr = 12 + Math.random() * 34;
+    const cg = mctx.createRadialGradient(cx, cy, cr * 0.2, cx, cy, cr);
+    cg.addColorStop(0, 'rgba(30, 14, 10, 0.28)');
+    cg.addColorStop(0.72, 'rgba(155, 86, 56, 0.14)');
+    cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    mctx.fillStyle = cg;
+    mctx.beginPath();
+    mctx.arc(cx, cy, cr, 0, Math.PI * 2);
+    mctx.fill();
+  }
+  // Fine basalt & iron-oxide grain
+  for (let i = 0; i < 32000; i++) {
+    const px = Math.random() * 2048;
+    const py = Math.random() * 2048;
+    const sz = Math.random() * 2.4 + 0.6;
+    mctx.fillStyle = Math.random() > 0.5 ? 'rgba(186, 106, 70, 0.15)' : 'rgba(32, 15, 11, 0.22)';
+    mctx.fillRect(px, py, sz, sz);
+  }
+  const marsTex = new T.CanvasTexture(marsCanvas);
+  marsTex.wrapS = T.ClampToEdgeWrapping;
+  marsTex.wrapT = T.ClampToEdgeWrapping;
+  marsTex.repeat.set(1, 1);
+  marsTex.anisotropy = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+
+  const groundGeo = new T.PlaneGeometry(140, 140, 72, 72);
+  const gPos = groundGeo.attributes.position;
+  for (let i = 0; i < gPos.count; i++) {
+    const x = gPos.getX(i);
+    const y = gPos.getY(i);
+    const dist = Math.hypot(x, y);
+    // Keep central base pad flat so modules never sink or float
+    const padBlend = Math.max(0, Math.min(1, (dist - 20) / 18));
+    const h = (Math.sin(x * 0.11) * Math.cos(y * 0.11) * 1.4 + Math.sin(x * 0.27 + y * 0.19) * 0.55) * padBlend;
+    gPos.setZ(i, h);
+  }
+  groundGeo.computeVertexNormals();
+
+  const groundMat = new T.MeshStandardMaterial({
+    map: marsTex,
+    color: 0xb86848,
+    roughness: 0.96,
+    metalness: 0.02,
+  });
+  const grid = new T.Mesh(groundGeo, groundMat);
+  grid.rotation.x = -Math.PI / 2;
+  grid.position.y = -0.16;
+  grid.receiveShadow = true;
   scene.add(grid);
 
   const shadowPlane = new T.Mesh(
@@ -321,16 +391,37 @@ function buildStressScene(container, scenario, intensity) {
   scene.add(shadowPlane);
 
   // Dust particles
-  const dustCount = 1200;
+  const dustCount = 3600;
   const dustGeo = new T.BufferGeometry();
   const dustPos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
-    dustPos[i * 3] = (Math.random() - 0.5) * 60;
-    dustPos[i * 3 + 1] = Math.random() * 14;
-    dustPos[i * 3 + 2] = (Math.random() - 0.5) * 60;
+    dustPos[i * 3] = (Math.random() - 0.5) * 140;
+    dustPos[i * 3 + 1] = Math.random() * 24;
+    dustPos[i * 3 + 2] = (Math.random() - 0.5) * 140;
   }
   dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
-  const dustMat = new T.PointsMaterial({ color: 0xff8a4c, size: 0.42, transparent: true, opacity: 0 });
+  // Soft circular radial-gradient sprite for realistic dust particles
+  const pCanvas = document.createElement('canvas');
+  pCanvas.width = 64;
+  pCanvas.height = 64;
+  const pCtx = pCanvas.getContext('2d');
+  const pGrad = pCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  pGrad.addColorStop(0, 'rgba(255, 195, 145, 0.95)');
+  pGrad.addColorStop(0.35, 'rgba(218, 118, 68, 0.55)');
+  pGrad.addColorStop(1, 'rgba(120, 48, 22, 0)');
+  pCtx.fillStyle = pGrad;
+  pCtx.fillRect(0, 0, 64, 64);
+  const dustTex = new T.CanvasTexture(pCanvas);
+
+  const dustMat = new T.PointsMaterial({
+    map: dustTex,
+    color: 0xffa870,
+    size: 0.85,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: T.NormalBlending
+  });
   const dustPoints = new T.Points(dustGeo, dustMat);
   scene.add(dustPoints);
 
@@ -351,16 +442,68 @@ function buildStressScene(container, scenario, intensity) {
 
   const addDome = (x, z, ry, col, radius = 1.9) => {
     const g = new T.Group();
-    const plinth = new T.Mesh(new T.CylinderGeometry(radius + 0.3, radius + 0.45, 0.35, 24), new T.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }));
-    plinth.position.y = 0.03;
+    const darkMat = new T.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.65, metalness: 0.35 });
+    const hullMat = new T.MeshStandardMaterial({ color: col, roughness: 0.36, metalness: 0.18 });
+    const ribMat = new T.MeshStandardMaterial({ color: 0x262c34, roughness: 0.5, metalness: 0.5 });
+    const winMat = new T.MeshStandardMaterial({ color: 0xffe4b5, emissive: 0xffa64d, emissiveIntensity: 0.85, roughness: 0.15 });
+
+    // Layered base plinth
+    const plinth = new T.Mesh(new T.CylinderGeometry(radius + 0.32, radius + 0.48, 0.38, 28), darkMat);
+    plinth.position.y = 0.04;
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     g.add(plinth);
-    const dome = new T.Mesh(new T.SphereGeometry(radius, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.1 }));
-    dome.position.y = 0.2;
+
+    const collar = new T.Mesh(new T.CylinderGeometry(radius + 0.06, radius + 0.14, 0.22, 28), new T.MeshStandardMaterial({ color: 0xd8c8b4, roughness: 0.55, metalness: 0.2 }));
+    collar.position.y = 0.26;
+    collar.castShadow = true;
+    g.add(collar);
+
+    // Main pressurized dome
+    const dome = new T.Mesh(new T.SphereGeometry(radius, 28, 18, 0, Math.PI * 2, 0, Math.PI / 2), hullMat);
+    dome.position.y = 0.34;
     dome.castShadow = true;
     dome.receiveShadow = true;
     g.add(dome);
+
+    // 6 structural meridian ribs
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const rib = new T.Mesh(new T.TorusGeometry(radius + 0.02, 0.045, 6, 20, Math.PI), ribMat);
+      rib.position.y = 0.34;
+      rib.rotation.y = ang;
+      g.add(rib);
+    }
+
+    // 6 glowing porthole windows around the lower ring
+    for (let i = 0; i < 6; i++) {
+      const ang = ((i + 0.5) / 6) * Math.PI * 2;
+      const wx = Math.cos(ang) * (radius - 0.05);
+      const wz = Math.sin(ang) * (radius - 0.05);
+      const frame = new T.Mesh(new T.CylinderGeometry(0.24, 0.24, 0.14, 14), ribMat);
+      frame.position.set(wx, 0.72, wz);
+      frame.lookAt(wx * 2, 0.72, wz * 2);
+      frame.rotateX(Math.PI / 2);
+      g.add(frame);
+
+      const glass = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.16, 14), winMat);
+      glass.position.set(wx, 0.72, wz);
+      glass.lookAt(wx * 2, 0.72, wz * 2);
+      glass.rotateX(Math.PI / 2);
+      g.add(glass);
+    }
+
+    // Top hatch & antenna beacon
+    const cap = new T.Mesh(new T.CylinderGeometry(0.42, 0.5, 0.16, 16), ribMat);
+    cap.position.y = radius + 0.3;
+    g.add(cap);
+    const mast = new T.Mesh(new T.CylinderGeometry(0.03, 0.04, 0.85, 8), ribMat);
+    mast.position.y = radius + 0.75;
+    g.add(mast);
+    const beacon = new T.Mesh(new T.SphereGeometry(0.07, 10, 10), new T.MeshStandardMaterial({ color: 0xff5a4f, emissive: 0xff3b30, emissiveIntensity: 1.1 }));
+    beacon.position.y = radius + 1.2;
+    g.add(beacon);
+
     g.position.set(x, 0, z);
     g.rotation.y = ry || 0;
     scene.add(g);
@@ -551,39 +694,69 @@ function buildStressScene(container, scenario, intensity) {
     fog.density = 0.008;
     powerMeshes.forEach(m => { m.emissiveIntensity = 0.75; });
 
-    if (curScenario === 'dust') {
-      scene.background.setHex(0x2a180d);
-      fog.color.setHex(0x7c3a18);
-      fog.density = 0.018 + k * 0.045;
-      sun.intensity = Math.max(0.45, 2.2 - k * 1.4);
-      dustMat.opacity = 0.35 + k * 0.6;
-      const arr = dustGeo.attributes.position.array;
-      for (let i = 0; i < dustCount; i++) {
-        arr[i * 3] += (0.14 + k * 0.35);
-        if (arr[i * 3] > 30) arr[i * 3] = -30;
+    const sc2 = window.__stressSecondScenario || '';
+    const k2 = Math.max(0.1, Math.min(1, Number(window.__stressSecondIntensity ?? 0.65)));
+    const activeScenarios = [[curScenario, k]];
+    if (sc2 && sc2 !== curScenario) activeScenarios.push([sc2, k2]);
+
+    for (const [sc, sk] of activeScenarios) {
+      if (sc === 'dust') {
+        const chaos = Math.pow(sk, 2);
+        const gust = 1 + chaos * 0.18 * Math.sin(t * 1.1);
+        scene.background.setHex(sk > 0.85 ? 0x3b1608 : 0x2a180d);
+        fog.color.setHex(0x8a3a14);
+        fog.density = Math.max(fog.density, 0.018 + sk * 0.055 + chaos * 0.03);
+        sun.intensity = Math.min(sun.intensity, Math.max(0.28, 2.2 - sk * 1.65));
+        dustMat.opacity = Math.max(dustMat.opacity, Math.min(1, 0.35 + sk * 0.65));
+        dustMat.size = Math.max(dustMat.size, 0.85 + chaos * 0.95);
+        if (fxLight && fxLight.intensity < chaos * 1.6) {
+          fxLight.color.setHex(0xff5a1f);
+          fxLight.intensity = chaos * 1.6;
+        }
+        const arr = dustGeo.attributes.position.array;
+        const windX = (0.14 + sk * 0.55 + chaos * 1.15) * gust;
+        const windZ = 0.06 + sk * 0.12 + chaos * 0.22;
+        const waveY = 0.02 + chaos * 0.08;
+        const waveZ = 0.01 + chaos * 0.05;
+        for (let i = 0; i < dustCount; i++) {
+          const ix = i * 3;
+          arr[ix] += windX;
+          arr[ix + 1] += Math.sin(t * 1.4 + i * 0.37) * waveY;
+          arr[ix + 2] += windZ + Math.cos(t * 1.2 + i * 0.29) * waveZ;
+          if (arr[ix] > 70) arr[ix] = -70;
+          if (arr[ix] < -70) arr[ix] = 70;
+          if (arr[ix + 1] > 24) arr[ix + 1] = 0.5;
+          if (arr[ix + 1] < 0) arr[ix + 1] = 23.5;
+          if (arr[ix + 2] > 70) arr[ix + 2] = -70;
+          if (arr[ix + 2] < -70) arr[ix + 2] = 70;
+        }
+        dustGeo.attributes.position.needsUpdate = true;
       }
-      dustGeo.attributes.position.needsUpdate = true;
-    } else if (curScenario === 'radiation') {
-      const pulse = 0.5 + 0.5 * Math.sin(t * 6);
-      fxLight.color.setHex(0xff2e55);
-      fxLight.intensity = (2 + k * 5) * (0.6 + 0.4 * pulse);
-      fog.color.setHex(0x2b0b14);
-      fog.density = 0.012 + k * 0.018;
-    } else if (curScenario === 'temperature') {
-      scene.background.setHex(0x081926);
-      fog.color.setHex(0x164e63);
-      fog.density = 0.014 + k * 0.025;
-      hemi.color.setHex(0x67e8f9);
-      sun.intensity = 1.1;
-    } else if (curScenario === 'power') {
-      const flicker = Math.sin(t * 18) > (0.6 - k * 0.4) ? 0.1 : 0.75;
-      sun.intensity = Math.max(0.25, 1.4 - k * 1.0);
-      hemi.intensity = Math.max(0.35, 1.3 - k * 0.85);
-      powerMeshes.forEach(m => { m.emissiveIntensity = flicker * (1 - k * 0.8); });
-    } else if (curScenario === 'equipment') {
-      const pulse = 0.5 + 0.5 * Math.sin(t * 9);
-      fxLight.color.setHex(0xf59e0b);
-      fxLight.intensity = (1.5 + k * 3.5) * pulse;
+      if (sc === 'radiation') {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+        fxLight.color.setHex(0xff2e55);
+        fxLight.intensity = Math.max(fxLight.intensity, (2 + sk * 5) * (0.6 + 0.4 * pulse));
+        fog.color.setHex(0x2b0b14);
+        fog.density = Math.max(fog.density, 0.012 + sk * 0.018);
+      }
+      if (sc === 'temperature') {
+        scene.background.setHex(0x081926);
+        fog.color.setHex(0x164e63);
+        fog.density = Math.max(fog.density, 0.014 + sk * 0.025);
+        hemi.color.setHex(0x67e8f9);
+        sun.intensity = Math.min(sun.intensity, 1.1);
+      }
+      if (sc === 'power') {
+        const flicker = Math.sin(t * 18) > (0.6 - sk * 0.4) ? 0.1 : 0.75;
+        sun.intensity = Math.min(sun.intensity, Math.max(0.25, 1.4 - sk * 1.0));
+        hemi.intensity = Math.min(hemi.intensity, Math.max(0.35, 1.3 - sk * 0.85));
+        powerMeshes.forEach(m => { m.emissiveIntensity = flicker * (1 - sk * 0.8); });
+      }
+      if (sc === 'equipment') {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 9);
+        fxLight.color.setHex(0xf59e0b);
+        fxLight.intensity = Math.max(fxLight.intensity, (1.5 + sk * 3.5) * pulse);
+      }
     }
 
     renderer.render(scene, camera);
@@ -618,7 +791,6 @@ export function renderStress(root) {
         <h2>Моделирование сценариев</h2>
         <p>Интерактивная проверка устойчивости сохранённой 3D-базы · демо-модель</p>
       </div>
-      <span class="tag warn">ИНЖЕНЕРНЫЙ СИМУЛЯТОР</span>
     </div>
     <section class="card">
       <div class="card-head">
@@ -651,26 +823,26 @@ export function renderStress(root) {
           </div>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px;margin-bottom:12px">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer">
-          <input type="checkbox" id="stress-power-save" ${powerSave ? 'checked' : ''}>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:8px;margin-bottom:14px">
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#e8e2e0;cursor:pointer">
+          <input type="checkbox" id="stress-power-save" ${powerSave ? 'checked' : ''} style="accent-color:#ff6a33;width:15px;height:15px;border-radius:4px;cursor:pointer">
           Режим энергосбережения (авто-отключение второстепенных модулей)
         </label>
-        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;position:relative">
+        <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#e8e2e0;position:relative">
           <span>Второе событие:</span>
           <div id="stress-sc2-wrap" style="position:relative">
-            <button type="button" id="stress-second-sc" style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:190px;background:#0f171d;border:1px solid #2d424e;color:#e2e8f0;border-radius:10px;padding:6px 12px;font-size:12px;cursor:pointer">
+            <button type="button" id="stress-second-sc" style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:170px;background:rgba(16,17,22,0.85);border:1px solid rgba(255,255,255,0.16);color:#f0ebe9;border-radius:9999px;padding:7px 14px;font-size:12px;cursor:pointer">
               <span id="stress-sc2-text">${sc2 ? (SC_NAME[sc2] || sc2) : 'Нет'}</span>
-              <span style="font-size:10px;opacity:0.7">▾</span>
+              <span style="font-size:11px;opacity:0.75">⌄</span>
             </button>
-            <div id="stress-sc2-menu" style="display:none;flex-direction:column;gap:4px;position:absolute;top:calc(100% + 6px);left:0;min-width:210px;background:#0f171d;border:1px solid #2d424e;border-radius:12px;padding:6px;box-shadow:0 16px 36px rgba(0,0,0,0.65);z-index:60;overflow:hidden">
-              <button type="button" data-sc2-val="" style="width:100%;text-align:left;padding:7px 10px;border:none;border-radius:8px;background:${!sc2 ? '#1e2f38' : 'transparent'};color:#e2e8f0;font-size:12px;cursor:pointer">Нет</button>
-              ${SCENARIOS.filter(([id]) => id !== state.stress.scenario).map(([id, n]) => `<button type="button" data-sc2-val="${id}" style="width:100%;text-align:left;padding:7px 10px;border:none;border-radius:8px;background:${sc2 === id ? '#1e2f38' : 'transparent'};color:#e2e8f0;font-size:12px;cursor:pointer">${n}</button>`).join('')}
+            <div id="stress-sc2-menu" style="display:none;flex-direction:column;gap:4px;position:absolute;top:calc(100% + 6px);left:0;min-width:210px;background:rgba(14,15,20,0.96);border:1px solid rgba(255,255,255,0.14);border-radius:14px;padding:6px;box-shadow:0 16px 36px rgba(0,0,0,0.68);z-index:60;overflow:hidden">
+              <button type="button" data-sc2-val="" style="width:100%;text-align:left;padding:7px 10px;border:none;border-radius:8px;background:${!sc2 ? 'rgba(224,96,62,0.22)' : 'transparent'};color:#f0ebe9;font-size:12px;cursor:pointer">Нет</button>
+              ${SCENARIOS.filter(([id]) => id !== state.stress.scenario).map(([id, n]) => `<button type="button" data-sc2-val="${id}" style="width:100%;text-align:left;padding:7px 10px;border:none;border-radius:8px;background:${sc2 === id ? 'rgba(224,96,62,0.22)' : 'transparent'};color:#f0ebe9;font-size:12px;cursor:pointer">${n}</button>`).join('')}
             </div>
           </div>
         </div>
       </div>
-      <div id="stress-sc2-params" class="grid grid-2" style="display:${sc2 ? 'grid' : 'none'};margin-bottom:12px;padding:10px 14px;background:rgba(15,23,29,0.65);border:1px solid #223540;border-radius:12px">
+      <div id="stress-sc2-params" class="grid grid-2" style="display:${sc2 ? 'grid' : 'none'};margin-bottom:12px;padding:10px 14px;background:rgba(14,15,20,0.72);border:1px solid rgba(255,255,255,0.10);border-radius:12px">
         <div class="form-row" style="margin:0">
           <label>Интенсивность 2-го события</label>
           <div class="range-line">
@@ -686,35 +858,35 @@ export function renderStress(root) {
           </div>
         </div>
       </div>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <button id="run-simulation" class="button">Запустить моделирование</button>
-        <button id="tl-play" class="button button-quiet" type="button">▶ Таймлайн (Play)</button>
-        <span id="tl-label" style="font-size:12px;color:#94a3b8"></span>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <button id="run-simulation" class="button" style="display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:9999px;background:linear-gradient(135deg,#c2410c 0%,#e0603e 100%);border:1px solid rgba(255,152,102,0.65);box-shadow:0 0 18px rgba(224,96,62,0.32);color:#fff;font-weight:600;font-size:12px;cursor:pointer">▶ Запустить моделирование</button>
+        <button id="tl-play" class="button button-quiet" type="button" style="display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:9999px;background:rgba(16,17,22,0.82);border:1px solid rgba(255,255,255,0.16);color:#f0ebe9;font-size:12px;cursor:pointer">▶ Таймлайн (Play)</button>
+        <span id="tl-label" style="font-size:12px;color:#d6cecb;margin-left:auto"></span>
       </div>
     </section>
 
-    <section class="card" id="stress-3d-card" style="margin-top:14px;position:relative;padding:0;overflow:hidden">
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #1e2d35">
+    <section class="card" id="stress-3d-card" style="margin-top:14px;position:relative;padding:0;overflow:hidden;border-radius:18px">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.08)">
         <div>
           <div class="card-title" style="font-size:13px">3D-симуляция сохранённой базы</div>
           <div class="card-sub" style="font-size:11px">Реакция базы на выбранный сценарий в реальном времени</div>
         </div>
-        <button type="button" class="button" id="stress-fs-btn" title="На весь экран" style="width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;font-size:16px">⤢</button>
+        <button type="button" id="stress-fs-btn" title="На весь экран" aria-label="Fullscreen" style="width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:10px;background:rgba(12,14,19,0.68);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.14);color:rgba(240,235,233,0.9);cursor:pointer;box-shadow:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;display:block"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
       </div>
-      <div id="stress-split-wrap" style="display:flex;width:100%;height:380px;background:#0b1116">
-        <div id="stress-3d-host" style="position:relative;flex:1;min-width:0;height:100%;background:#0b1116"></div>
-        <div id="stress-tl-panel" style="display:none;flex-direction:column;width:44%;min-width:280px;height:100%;border-left:1px solid #1e2d35;background:#0c141a;padding:12px 14px;gap:10px;box-sizing:border-box">
+      <div id="stress-split-wrap" style="display:flex;width:100%;height:380px;background:#090b0f">
+        <div id="stress-3d-host" style="position:relative;flex:1;min-width:0;height:100%;background:#090b0f"></div>
+        <div id="stress-tl-panel" style="display:none;flex-direction:column;width:44%;min-width:280px;margin:10px 10px 10px 0;height:auto;align-self:stretch;border:1px solid rgba(255,255,255,0.14);background:rgba(10,12,17,0.96);border-radius:16px;padding:12px 14px;gap:10px;box-sizing:border-box">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <div style="font-size:12px;font-weight:700;color:#e2e8f0">Таймлайн и заряд батареи</div>
-            <button type="button" id="tl-panel-close" style="background:none;border:none;color:#94a3b8;font-size:15px;cursor:pointer;padding:0 4px">✕</button>
+            <div style="font-size:12px;font-weight:700;color:#e6ddd9">Таймлайн и заряд батареи</div>
+            <button type="button" id="tl-panel-close" style="background:none;border:none;color:#9c928e;font-size:15px;cursor:pointer;padding:0 4px">✕</button>
           </div>
           <div style="flex:1;min-height:0;position:relative">
             <canvas id="stress-tl-canvas"></canvas>
           </div>
-          <div style="display:flex;flex-direction:column;gap:6px;background:rgba(15,23,29,0.75);border:1px solid #1e2d35;border-radius:10px;padding:8px 10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#cbd5e1">
+          <div style="display:flex;flex-direction:column;gap:6px;background:rgba(16,18,24,0.82);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:8px 10px">
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#e6ddd9">
               <span id="tl-cur-info">Час 0 · Батарея: 100% · Баланс: 0 кВт</span>
-              <button type="button" id="tl-panel-play" class="button" style="padding:3px 10px;font-size:11px">⏸ Пауза</button>
+              <button type="button" id="tl-panel-play" class="liquid-glass-skip" style="padding:4px 12px;font-size:11px;font-weight:600;border-radius:8px;border:1px solid #2563eb;background:rgba(30,58,138,0.55);color:#bfdbfe;cursor:pointer">⏸ Пауза</button>
             </div>
             <input type="range" id="tl-scrubber" min="0" max="${state.stress.durationH}" step="1" value="0" style="width:100%;cursor:pointer">
           </div>
@@ -751,6 +923,24 @@ export function renderStress(root) {
       fsBtn.title = 'На весь экран';
     }
   };
+  if (window.__stressFsKeyHandler) {
+    document.removeEventListener('keydown', window.__stressFsKeyHandler);
+  }
+  window.__stressFsKeyHandler = (e) => {
+    if (!document.body.contains(fsBtn)) {
+      document.removeEventListener('keydown', window.__stressFsKeyHandler);
+      window.__stressFsKeyHandler = null;
+      return;
+    }
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyF') {
+      e.preventDefault();
+      fsBtn.onclick();
+    }
+  };
+  document.addEventListener('keydown', window.__stressFsKeyHandler);
 
   buildStressScene(card3d, state.stress.scenario, state.stress.intensity);
 
@@ -841,14 +1031,18 @@ export function renderStress(root) {
     if (tlCurInfo) tlCurInfo.textContent = text;
     if (tlScrubber) tlScrubber.value = hh;
     if (tlPanelChart) {
-      tlPanelChart.data.datasets[0].pointRadius = tlCurResult.timeline.hours.map((_, idx) => idx === hh ? 6 : 2);
-      tlPanelChart.data.datasets[0].pointBackgroundColor = tlCurResult.timeline.hours.map((_, idx) => idx === hh ? '#facc15' : '#38bdf8');
+      const baseColors = ['#38bdf8', '#55e0ac', '#f87171'];
+      tlPanelChart.data.datasets.forEach((ds, dIdx) => {
+        const baseColor = baseColors[dIdx] || '#38bdf8';
+        ds.pointRadius = tlCurResult.timeline.hours.map((_, idx) => idx === hh ? 5 : 0);
+        ds.pointBackgroundColor = tlCurResult.timeline.hours.map((_, idx) => idx === hh ? '#facc15' : baseColor);
+      });
       tlPanelChart.update('none');
     }
   };
 
   const stopTl = () => {
-    if (tlTimer) { clearInterval(tlTimer); tlTimer = null; }
+    if (tlTimer) { cancelAnimationFrame(tlTimer); tlTimer = null; }
     tlBtn.textContent = '▶ Таймлайн (Play)';
     if (tlPlayBtn) tlPlayBtn.textContent = '▶ Play';
   };
@@ -856,14 +1050,22 @@ export function renderStress(root) {
   const startTl = (fromHour = 0) => {
     if (!tlCurResult) return;
     stopTl();
-    let h = fromHour;
+    const maxH = state.stress.durationH;
+    let lastH = fromHour;
+    const startTime = performance.now() - fromHour * 280;
     tlBtn.textContent = '⏸ Пауза';
     if (tlPlayBtn) tlPlayBtn.textContent = '⏸ Пауза';
-    tlTimer = setInterval(() => {
-      if (h > state.stress.durationH) { stopTl(); return; }
-      updateTlHour(h);
-      h++;
-    }, 350);
+    const step = (now) => {
+      if (!tlTimer) return;
+      const cur = Math.floor((now - startTime) / 280);
+      if (cur > maxH) { stopTl(); return; }
+      if (cur !== lastH) {
+        lastH = cur;
+        updateTlHour(cur);
+      }
+      tlTimer = requestAnimationFrame(step);
+    };
+    tlTimer = requestAnimationFrame(step);
   };
 
   if (tlClose) tlClose.onclick = () => {
@@ -891,28 +1093,118 @@ export function renderStress(root) {
     if (tlPanelChart) { tlPanelChart.destroy(); tlPanelChart = null; }
     const cv = root.querySelector('#stress-tl-canvas');
     if (cv && window.Chart && r.timeline) {
+      const hrs = r.timeline.hours || [];
+      const hasKiloTl = !!state.habitat?.hasKilopower;
+      const genSeriesTl = hrs.map((_, i) => {
+        const wave = Math.sin((i / Math.max(1, hrs.length - 1)) * Math.PI);
+        const factor = state.stress?.scenario === 'dust' ? (0.45 + 0.55 * (1 - wave * (state.stress.intensity || 0.6))) : 1;
+        return Number((r.generationKW * factor + (hasKiloTl ? 2.5 : 0)).toFixed(3));
+      });
+      const shieldBonusTl = state.habitat?.hasShelter ? 0.55 : 1.0;
+      const totalRadTl = Math.max(0.05, Number(r.radiationDoseMilliSv || 0.2) * shieldBonusTl);
+      const radSeriesTl = hrs.map((_, i) => Number(((totalRadTl * (i + 1)) / Math.max(1, hrs.length)).toFixed(3)));
+
       tlPanelChart = new Chart(cv, {
         type: 'line',
         data: {
-          labels: r.timeline.hours,
-          datasets: [{
-            label: 'Заряд батареи (%)',
-            data: r.timeline.battSeries,
-            borderColor: '#38bdf8',
-            backgroundColor: 'rgba(56,189,248,0.16)',
-            fill: true,
-            tension: 0.25,
-            pointRadius: r.timeline.hours.map((_, i) => i === 0 ? 6 : 2),
-            pointBackgroundColor: r.timeline.hours.map((_, i) => i === 0 ? '#facc15' : '#38bdf8')
-          }]
+          labels: hrs,
+          datasets: [
+            {
+              label: 'Заряд батареи',
+              data: r.timeline.battSeries,
+              yAxisID: 'y',
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56,189,248,0.12)',
+              borderWidth: 2,
+              fill: true,
+              tension: 0.4,
+              pointRadius: hrs.map((_, i) => i === 0 ? 5 : 0),
+              pointHoverRadius: 4,
+              pointBackgroundColor: hrs.map((_, i) => i === 0 ? '#facc15' : '#38bdf8')
+            },
+            {
+              label: 'Выработка',
+              data: genSeriesTl,
+              yAxisID: 'y1',
+              borderColor: '#55e0ac',
+              backgroundColor: 'rgba(85,224,172,0.10)',
+              borderWidth: 2,
+              fill: true,
+              tension: 0.4,
+              pointRadius: 0,
+              pointHoverRadius: 4
+            },
+            {
+              label: 'Радиация',
+              data: radSeriesTl,
+              yAxisID: 'y2',
+              borderColor: '#f87171',
+              backgroundColor: 'rgba(248,113,113,0.12)',
+              borderWidth: 2,
+              fill: true,
+              tension: 0.4,
+              pointRadius: 0,
+              pointHoverRadius: 4
+            }
+          ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: '#9baab0', font: { size: 11 } } } },
+          layout: { padding: { top: 7 } },
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              align: 'center',
+              labels: {
+                color: '#e6ddd9',
+                font: { size: 11, weight: '500' },
+                usePointStyle: true,
+                pointStyle: 'rectRounded',
+                boxWidth: 10,
+                boxHeight: 10,
+                padding: 18,
+                generateLabels: chart => chart.data.datasets.map((ds, i) => ({
+                  text: ds.label,
+                  fontColor: '#e6ddd9',
+                  fillStyle: ds.borderColor,
+                  strokeStyle: 'rgba(255,255,255,0.85)',
+                  lineWidth: 1.5,
+                  lineDash: [],
+                  borderRadius: 3,
+                  hidden: !chart.isDatasetVisible(i),
+                  datasetIndex: i,
+                  pointStyle: 'rectRounded'
+                }))
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(8,9,13,0.94)',
+              borderColor: 'rgba(255,255,255,0.12)',
+              borderWidth: 1,
+              titleColor: '#fff5f2',
+              bodyColor: '#e6ddd9',
+              padding: 10,
+              cornerRadius: 10,
+              usePointStyle: true,
+              boxWidth: 8,
+              boxHeight: 8,
+              boxPadding: 6,
+              callbacks: {
+                labelColor: ctx => ({
+                  borderColor: 'rgba(255,255,255,0.85)',
+                  backgroundColor: ctx.dataset.borderColor,
+                  borderWidth: 1.2,
+                  borderRadius: 3
+                })
+              }
+            }
+          },
           scales: {
-            x: { ticks: { color: '#80909c', maxTicksLimit: 8 }, grid: { display: false } },
-            y: { beginAtZero: true, max: 100, ticks: { color: '#80909c' }, grid: { color: '#1f2e36' } }
+            x: { ticks: { color: '#8a807c', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            y: { beginAtZero: true, max: 100, position: 'left', ticks: { color: '#7dd3fc', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y1: { beginAtZero: true, position: 'right', ticks: { color: '#55e0ac', font: { size: 10 } }, grid: { drawOnChartArea: false } },
+            y2: { beginAtZero: true, position: 'right', display: false }
           }
         }
       });
@@ -961,6 +1253,17 @@ function showResults(node, r, onRerun, card3d) {
     <div class="grid grid-2" style="margin-top:14px">
       <section class="card"><div class="card-head"><div><div class="card-title">Сравнение энергобаланса</div><div class="card-sub">кВт · выработка и нагрузка</div></div></div><div class="chart-wrap"><canvas id="stress-chart"></canvas></div></section>
       <section class="card"><div class="card-head"><div><div class="card-title">Заряд батареи во времени (%)</div><div class="card-sub">Динамика разряда за ${r.durationH} ч</div></div></div><div class="chart-wrap"><canvas id="stress-line-chart"></canvas></div></section>
+    </div>
+    <section class="card" style="margin-top:14px;padding:12px 16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <span style="font-size:12px;color:#cbd5e1">Синхронизация графиков по времени: <strong id="stress-sync-lbl" style="color:#7dd3fc">0 ч</strong></span>
+        <input type="range" id="stress-hour-sync" min="0" max="${Math.max(1, (r.timeline?.hours?.length || 1) - 1)}" value="0" style="flex:1;min-width:180px;accent-color:#38bdf8">
+      </div>
+    </section>
+    <div class="grid grid-3" style="margin-top:14px">
+      <section class="card"><div class="card-head"><div><div class="card-title">Энергобаланс по часам</div><div class="card-sub">Выработка vs потребление (кВт)</div></div></div><div class="chart-wrap"><canvas id="stress-energy-chart"></canvas></div></section>
+      <section class="card"><div class="card-head"><div><div class="card-title">Доза радиации</div><div class="card-sub">Накопленная мЗв и порог 2.0</div></div></div><div class="chart-wrap"><canvas id="stress-rad-chart"></canvas></div></section>
+      <section class="card"><div class="card-head"><div><div class="card-title">Запас ресурсов</div><div class="card-sub">Дни автономности экипажа</div></div></div><div class="chart-wrap"><canvas id="stress-res-chart"></canvas></div></section>
     </div>
     <section class="card" style="margin-top:14px">
       <div class="card-head"><div><div class="card-title">Результаты проверки</div><div class="card-sub">${r.issues.length} предупреждений · ${r.scLabel || r.scenario} · ${r.durationH} ч</div></div></div>
@@ -1082,27 +1385,351 @@ function showResults(node, r, onRerun, card3d) {
   });
 
   if (window.Chart) {
+    const netKW = Number((r.generationKW - r.loadKW).toFixed(1));
+    const hasKilo = !!state.habitat?.hasKilopower;
+    const siteName = state.site?.name || 'выбранный участок';
+    const scName = SC_NAME[state.stress?.scenario] || state.stress?.scenario || 'сценарий';
+
     chart = new Chart(node.querySelector('#stress-chart'), {
       type: 'bar',
       data: { labels: ['Выработка', 'Нагрузка'], datasets: [{ data: [r.generationKW, r.loadKW], backgroundColor: ['#55e0ac', '#f2a66c'], borderRadius: 4 }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#9baab0' }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#80909c' }, grid: { color: '#243139' } } } }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            padding: 12,
+            cornerRadius: 10,
+            titleMarginBottom: 6,
+            bodySpacing: 6,
+            footerMarginTop: 6,
+            backgroundColor: 'rgba(10,14,20,0.96)',
+            borderColor: 'rgba(85,224,172,0.35)',
+            borderWidth: 1,
+            callbacks: {
+              afterBody: () => {
+                const lines = [];
+                if (netKW >= 0) {
+                  lines.push(`Профицит +${netKW} кВт — база заряжает батареи.`);
+                } else {
+                  lines.push(`Дефицит ${netKW} кВт — нехватку покрывают аккумуляторы.`);
+                }
+                if (hasKilo) lines.push('Учтён реактор (стабильный поток).');
+                lines.push(`Участок: ${siteName}`);
+                return lines;
+              }
+            }
+          }
+        },
+        scales: { x: { ticks: { color: '#9baab0' }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#80909c' }, grid: { color: '#243139' } } }
+      }
     });
     if (r.timeline) {
       lineChart = new Chart(node.querySelector('#stress-line-chart'), {
         type: 'line',
         data: {
           labels: r.timeline.hours,
-          datasets: [{ label: 'Заряд батареи (%)', data: r.timeline.battSeries, borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.15)', fill: true, tension: 0.25 }]
+          datasets: [{
+            label: 'Заряд батареи',
+            data: r.timeline.battSeries,
+            borderColor: '#38bdf8',
+            backgroundColor: 'rgba(56,189,248,0.12)',
+            fill: true,
+            tension: 0.35,
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHoverRadius: 4
+          }]
         },
         options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: '#9baab0' } } },
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 7 } },
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              align: 'center',
+              labels: {
+                color: '#e6ddd9',
+                font: { size: 11, weight: '500' },
+                usePointStyle: true,
+                pointStyle: 'rectRounded',
+                boxWidth: 10,
+                boxHeight: 10,
+                padding: 22,
+                generateLabels: chart => chart.data.datasets.map((ds, i) => ({
+                  text: ds.label,
+                  fontColor: '#e6ddd9',
+                  fillStyle: ds.borderColor,
+                  strokeStyle: 'rgba(255,255,255,0.85)',
+                  lineWidth: 1.5,
+                  lineDash: [],
+                  borderRadius: 3,
+                  hidden: !chart.isDatasetVisible(i),
+                  datasetIndex: i
+                }))
+              }
+            },
+            tooltip: {
+              enabled: false,
+              external: (ctx) => {
+                const { chart: ch, tooltip: tt } = ctx;
+                const parent = ch.canvas.parentNode;
+                let el = parent.querySelector('.stress-tt-box');
+                if (!el) {
+                  el = document.createElement('div');
+                  el.className = 'stress-tt-box';
+                  el.style.cssText = 'position:absolute;pointer-events:none;z-index:20;min-width:190px;max-width:250px;background:rgba(10,14,20,0.96);border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:10px 12px;color:#e6f0f5;font:12px/1.4 "Exo 2",system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,0.55);transition:opacity .12s ease;';
+                  parent.style.position = 'relative';
+                  parent.appendChild(el);
+                }
+                if (tt.opacity === 0) {
+                  el.style.opacity = '0';
+                  return;
+                }
+                const dp = tt.dataPoints?.[0];
+                const idx = dp?.dataIndex ?? 0;
+                const label = dp?.label ?? `${idx} ч`;
+                const series = r.timeline.battSeries || [];
+                const cur = Number(series[idx] ?? 0);
+                const prev = idx > 0 ? Number(series[idx - 1]) : cur;
+                const delta = cur - prev;
+                let note = 'Баланс — выработка почти равна нагрузке.';
+                if (idx === 0) note = `Старт сценария «${scName}», ${Math.round(cur)}%.`;
+                else if (delta < -0.5) note = `Спад ${delta.toFixed(1)}% — нагрузка выше выработки (${hasKilo ? 'страхует реактор' : 'панели просели'}).`;
+                else if (delta > 0.5) note = `Восстановление +${delta.toFixed(1)}% — пик прошёл, избыток идёт в батареи.`;
+                else if (cur >= 99) note = 'Батареи полные ≈100%, запас энергии в норме.';
+
+                el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px">
+                  <strong style="font-size:13px;color:#fff">${label}</strong>
+                  <span style="font-size:12px;color:#7dd3fc;font-weight:600">${Math.round(cur)}%</span>
+                </div>
+                <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09);border-radius:8px;padding:7px 9px;font-size:11.5px;color:#cbd5e1;line-height:1.35">${note}</div>`;
+
+                parent.style.overflow = 'visible';
+                const boxH = el.offsetHeight || 96;
+                const x = Math.max(8, tt.caretX + 12);
+                const y = Math.min(Math.max(8, parent.clientHeight - boxH - 8), Math.max(8, tt.caretY - boxH / 2));
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+                el.style.opacity = '1';
+              }
+            }
+          },
           scales: {
             x: { ticks: { color: '#80909c', maxTicksLimit: 10 }, grid: { display: false } },
             y: { beginAtZero: true, max: 100, ticks: { color: '#80909c' }, grid: { color: '#243139' } }
           }
         }
       });
+
+      // 1. Энергобаланс по часам (Выработка vs Потребление, кВт)
+      const hrs = r.timeline.hours || [];
+      const genSeries = hrs.map((_, i) => {
+        const wave = Math.sin((i / Math.max(1, hrs.length - 1)) * Math.PI);
+        const factor = state.stress?.scenario === 'dust' ? (0.45 + 0.55 * (1 - wave * (state.stress.intensity || 0.6))) : 1;
+        return Number((r.generationKW * factor + (hasKilo ? 2.5 : 0)).toFixed(1));
+      });
+      const loadSeries = hrs.map(() => Number(r.loadKW.toFixed(1)));
+      const energyEl = node.querySelector('#stress-energy-chart');
+      let energyChart = null;
+      if (energyEl) {
+        energyChart = new Chart(energyEl, {
+          type: 'line',
+          data: {
+            labels: hrs,
+            datasets: [
+              { label: 'Выработка', data: genSeries, borderColor: '#FF682D', backgroundColor: 'rgba(255,104,45,0.14)', fill: true, tension: 0.35, borderWidth: 2, pointRadius: 0 },
+              { label: 'Потребление', data: loadSeries, borderColor: '#94a3b8', borderDash: [5, 4], fill: false, tension: 0.1, borderWidth: 1.8, pointRadius: 0 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 7 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                align: 'center',
+                labels: {
+                  color: '#e6ddd9',
+                  font: { size: 11, weight: '500' },
+                  usePointStyle: true,
+                  pointStyle: 'rectRounded',
+                  boxWidth: 10,
+                  boxHeight: 10,
+                  padding: 22,
+                  generateLabels: chart => chart.data.datasets.map((ds, i) => ({
+                    text: ds.label,
+                    fontColor: '#e6ddd9',
+                    fillStyle: ds.borderColor,
+                    strokeStyle: 'rgba(255,255,255,0.85)',
+                    lineWidth: 1.5,
+                    lineDash: [],
+                    borderRadius: 3,
+                    hidden: !chart.isDatasetVisible(i),
+                    datasetIndex: i,
+                    pointStyle: 'rectRounded'
+                  }))
+                }
+              },
+              tooltip: {
+                enabled: false,
+                external: (ctx) => {
+                  const { chart: ch, tooltip: tt } = ctx;
+                  let el = document.getElementById('stress-tt-energy');
+                  if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'stress-tt-energy';
+                    el.style.cssText = 'position:fixed;pointer-events:none;z-index:99999;white-space:nowrap;background:rgba(8,9,13,0.96);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:8px 11px;color:#e6ddd9;font:12px/1.45 "Exo 2",system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,0.65);transition:opacity .08s ease;opacity:0;';
+                    document.body.appendChild(el);
+                  }
+                  if (tt.opacity === 0) { el.style.opacity = '0'; return; }
+                  const title = tt.title?.[0] || '';
+                  const rows = (tt.dataPoints || []).map(dp => {
+                    const col = dp.dataset.borderColor || '#FF682D';
+                    return `<div style="display:flex;align-items:center;gap:7px"><span style="width:8px;height:8px;border-radius:2px;background:${col};border:1px solid rgba(255,255,255,0.85);display:inline-block"></span><span>${dp.dataset.label}: <strong>${dp.formattedValue}</strong></span></div>`;
+                  }).join('');
+                  el.innerHTML = `<div style="font-weight:700;color:#fff5f2;margin-bottom:3px">${title}</div>${rows}`;
+                  const rect = ch.canvas.getBoundingClientRect();
+                  const boxH = el.offsetHeight || 56;
+                  el.style.left = `${rect.left + tt.caretX + 12}px`;
+                  el.style.top = `${rect.top + tt.caretY - boxH / 2}px`;
+                  el.style.opacity = '1';
+                }
+              }
+            },
+            scales: {
+              x: { ticks: { color: '#8a807c', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+              y: { beginAtZero: true, ticks: { color: '#9c928e', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+            }
+          }
+        });
+      }
+
+      // 2. Накопленная доза радиации (мЗв) и безопасный порог 2.0 мЗв
+      const shieldBonus = state.habitat?.hasShelter ? 0.55 : 1.0;
+      const totalRad = Math.max(0.05, Number(r.radiationDoseMilliSv || 0.2) * shieldBonus);
+      const radSeries = hrs.map((_, i) => Number(((totalRad * (i + 1)) / Math.max(1, hrs.length)).toFixed(3)));
+      const radLimit = hrs.map(() => 2.0);
+      const radEl = node.querySelector('#stress-rad-chart');
+      let radChart = null;
+      if (radEl) {
+        radChart = new Chart(radEl, {
+          type: 'line',
+          data: {
+            labels: hrs,
+            datasets: [
+              { label: 'Доза', data: radSeries, borderColor: '#f87171', backgroundColor: 'rgba(248,113,113,0.14)', fill: true, tension: 0.35, borderWidth: 2, pointRadius: 0 },
+              { label: 'Лимит 2.0', data: radLimit, borderColor: '#fbbf24', borderDash: [5, 4], pointRadius: 0, fill: false, borderWidth: 1.8 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 7 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                align: 'center',
+                labels: {
+                  color: '#e6ddd9',
+                  font: { size: 11, weight: '500' },
+                  usePointStyle: true,
+                  pointStyle: 'rectRounded',
+                  boxWidth: 10,
+                  boxHeight: 10,
+                  padding: 22,
+                  generateLabels: chart => chart.data.datasets.map((ds, i) => ({
+                    text: ds.label,
+                    fontColor: '#e6ddd9',
+                    fillStyle: ds.borderColor,
+                    strokeStyle: 'rgba(255,255,255,0.85)',
+                    lineWidth: 1.5,
+                    lineDash: [],
+                    borderRadius: 3,
+                    hidden: !chart.isDatasetVisible(i),
+                    datasetIndex: i,
+                    pointStyle: 'rectRounded'
+                  }))
+                }
+              },
+              tooltip: {
+                enabled: false,
+                external: (ctx) => {
+                  const { chart: ch, tooltip: tt } = ctx;
+                  let el = document.getElementById('stress-tt-rad');
+                  if (!el) {
+                    el = document.createElement('div');
+                    el.id = 'stress-tt-rad';
+                    el.style.cssText = 'position:fixed;pointer-events:none;z-index:99999;white-space:nowrap;background:rgba(8,9,13,0.96);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:8px 11px;color:#e6ddd9;font:12px/1.45 "Exo 2",system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,0.65);transition:opacity .08s ease;opacity:0;';
+                    document.body.appendChild(el);
+                  }
+                  if (tt.opacity === 0) { el.style.opacity = '0'; return; }
+                  const title = tt.title?.[0] || '';
+                  const rows = (tt.dataPoints || []).map(dp => {
+                    const col = dp.dataset.borderColor || '#f87171';
+                    return `<div style="display:flex;align-items:center;gap:7px"><span style="width:8px;height:8px;border-radius:2px;background:${col};border:1px solid rgba(255,255,255,0.85);display:inline-block"></span><span>${dp.dataset.label}: <strong>${dp.formattedValue}</strong></span></div>`;
+                  }).join('');
+                  el.innerHTML = `<div style="font-weight:700;color:#fff5f2;margin-bottom:3px">${title}</div>${rows}`;
+                  const rect = ch.canvas.getBoundingClientRect();
+                  const boxH = el.offsetHeight || 56;
+                  el.style.left = `${rect.left + tt.caretX + 12}px`;
+                  el.style.top = `${rect.top + tt.caretY - boxH / 2}px`;
+                  el.style.opacity = '1';
+                }
+              }
+            },
+            scales: {
+              x: { ticks: { color: '#8a807c', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+              y: { beginAtZero: true, ticks: { color: '#9c928e', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+            }
+          }
+        });
+      }
+
+      // 3. Запас ресурсов (дни автономности экипажа)
+      const crewN = Math.max(1, Number(state.habitat?.crew || state.resources?.crew || 6));
+      const ghBonus = state.habitat?.hasGreenhouse ? 1.45 : 1.0;
+      const waterDays = Math.round((crewN * 25 * 45) / (crewN * 25));
+      const o2Days = Math.round(52 * ghBonus);
+      const foodDays = Math.round(38 * ghBonus);
+      const resEl = node.querySelector('#stress-res-chart');
+      if (resEl) {
+        new Chart(resEl, {
+          type: 'bar',
+          data: {
+            labels: ['Вода', 'Кислород', 'Еда'],
+            datasets: [{ label: 'Дни', data: [waterDays, o2Days, foodDays], backgroundColor: ['#38bdf8', '#55e0ac', '#f2a66c'], borderRadius: 6 }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { beginAtZero: true, ticks: { color: '#80909c' }, grid: { color: '#243139' } },
+              y: { ticks: { color: '#cbd5e1' }, grid: { display: false } }
+            }
+          }
+        });
+      }
+
+      // 4. Синхронный ползунок часа сразу для всех временных графиков
+      const syncSlider = node.querySelector('#stress-hour-sync');
+      const syncLbl = node.querySelector('#stress-sync-lbl');
+      if (syncSlider) {
+        syncSlider.oninput = () => {
+          const i = Number(syncSlider.value) || 0;
+          if (syncLbl) syncLbl.textContent = hrs[i] || `${i} ч`;
+          [lineChart, energyChart, radChart].forEach(ch => {
+            if (!ch) return;
+            ch.setActiveElements([{ datasetIndex: 0, index: i }]);
+            ch.tooltip?.setActiveElements([{ datasetIndex: 0, index: i }], { x: 0, y: 0 });
+            ch.update('none');
+          });
+        };
+      }
     }
   }
 }

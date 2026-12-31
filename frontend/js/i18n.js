@@ -10,7 +10,7 @@ const words = {
     'Engineering report':'Инженерный отчёт','Project snapshot · assumptions and unavailable datasets are included':'Снимок проекта · включены допущения и отсутствующие данные','Export CSV':'Экспорт CSV','Export JSON':'Экспорт JSON','Print / Save PDF':'Печать / сохранить PDF','PROJECT':'ПРОЕКТ','SITE DATA COVERAGE':'ПОКРЫТИЕ ДАННЫМИ УЧАСТКА','INCOMPLETE':'НЕПОЛНО','Coordinates only; no DEM/soil':'Только координаты; нет ЦМР и данных грунта','No run to report':'Нет результатов для отчёта','PDF uses the browser print dialog. CSV exports a compact key-value summary. No report field is presented as a measured site result.':'PDF сохраняется через диалог печати браузера. CSV содержит краткую сводку. Ни одно поле отчёта не выдаётся за измерение участка.','Project saved in this browser.':'Проект сохранён в этом браузере.','Project name updated.':'Название проекта обновлено.','Project name':'Название проекта'
   },
   kk: {
-    'WORKSPACE':'ЖҰМЫС КЕҢІСТІГІ','Dashboard':'Басқару панелі','Terrain Analysis':'Жер бедерін талдау','Habitat Designer':'База жобалаушысы','Stress Testing':'Стресс-тестілеу','AI Optimization':'AI оңтайландыру','Resource Management':'Ресурстарды басқару','Reports':'Есептер','LOCAL DEMO MODE':'ЖЕРГІЛІКТІ ДЕМО РЕЖИМІ','Engineering estimates are illustrative, not mission-certified.':'Инженерлік бағалар демонстрациялық, миссияға сертификатталмаған.','Save project':'Жобаны сақтау','DEMONSTRATION DATA':'ДЕМОНСТРАЦИЯЛЫҚ ДЕРЕКТЕР','LANGUAGE':'ТІЛ','Language':'Тіл','Mission overview':'Миссия шолуы','Terrain analysis':'Жер бедерін талдау','Habitat designer':'База жобалаушысы','Stress testing':'Стресс-тестілеу','AI optimization':'AI оңтайландыру','Resource management':'Ресурстарды басқару','Engineering reports':'Инженерлік есептер','SITE':'АУМАҚ','Location:':'Орналасуы:','Coordinates:':'Координаттары:','Terrain:':'Жер бедері:','HABITAT CONFIGURATION':'БАЗА КОНФИГУРАЦИЯСЫ','Crew:':'Экипаж:','Components:':'Модульдер:','Solar panels:':'Күн панельдері:','Regolith shielding assumption:':'Реголит қорғанысының болжамы:','Battery:':'Аккумулятор:','STRESS TEST':'СТРЕСС-ТЕСТ','No simulation run.':'Модельдеу іске қосылмады.','OPTIMIZATION':'ОҢТАЙЛАНДЫРУ','No candidate search run.':'Нұсқаларды іздеу іске қосылмады.','RESOURCE ESTIMATES':'РЕСУРС БАҒАЛАРЫ','DATA SOURCES AND LIMITATIONS':'ДЕРЕК КӨЗДЕРІ МЕН ШЕКТЕУЛЕР','No live terrain data is connected.':'Нақты жер бедері деректері қосылмаған.','not_run':'іске қосылмаған','dust':'шаңды дауыл','radiation':'радиация','temperature':'температура','power':'энергия','equipment':'жабдық',
+    'WORKSPACE':'ЖҰМЫС КЕҢІСТІГІ','Dashboard':'Басқару панелі','Terrain Analysis':'Жер бедерін талдау','Habitat Designer':'База жобалау','Stress Testing':'Стресс-тестілеу','AI Optimization':'AI оңтайландыру','Resource Management':'Ресурстарды басқару','Reports':'Есептер','LOCAL DEMO MODE':'ЖЕРГІЛІКТІ ДЕМО РЕЖИМІ','Engineering estimates are illustrative, not mission-certified.':'Инженерлік бағалар демонстрациялық, миссияға сертификатталмаған.','Save project':'Жобаны сақтау','DEMONSTRATION DATA':'ДЕМОНСТРАЦИЯЛЫҚ ДЕРЕКТЕР','LANGUAGE':'ТІЛ','Language':'Тіл','Mission overview':'Миссия шолуы','Terrain analysis':'Жер бедерін талдау','Habitat designer':'База жобалау','Stress testing':'Стресс-тестілеу','AI optimization':'AI оңтайландыру','Resource management':'Ресурстарды басқару','Engineering reports':'Инженерлік есептер','SITE':'АУМАҚ','Location:':'Орналасуы:','Coordinates:':'Координаттары:','Terrain:':'Жер бедері:','HABITAT CONFIGURATION':'БАЗА КОНФИГУРАЦИЯСЫ','Crew:':'Экипаж:','Components:':'Модульдер:','Solar panels:':'Күн панельдері:','Regolith shielding assumption:':'Реголит қорғанысының болжамы:','Battery:':'Аккумулятор:','STRESS TEST':'СТРЕСС-ТЕСТ','No simulation run.':'Модельдеу іске қосылмады.','OPTIMIZATION':'ОҢТАЙЛАНДЫРУ','No candidate search run.':'Нұсқаларды іздеу іске қосылмады.','RESOURCE ESTIMATES':'РЕСУРС БАҒАЛАРЫ','DATA SOURCES AND LIMITATIONS':'ДЕРЕК КӨЗДЕРІ МЕН ШЕКТЕУЛЕР','No live terrain data is connected.':'Нақты жер бедері деректері қосылмаған.','not_run':'іске қосылмаған','dust':'шаңды дауыл','radiation':'радиация','temperature':'температура','power':'энергия','equipment':'жабдық',
     'CURRENT SITE':'АҒЫМДАҒЫ АУМАҚ','CREW / HABITAT':'ЭКИПАЖ / БАЗА','BASELINE POWER MARGIN':'ЭНЕРГИЯ ТЕҢГЕРІМІ','LATEST STRESS RUN':'СОҢҒЫ СТРЕСС-ТЕСТ','crew':'адам','configured components':'жобадағы құрамдас бөлік','Illustrative panel/load assumptions':'Панель мен жүктеменің демонстрациялық параметрлері','NOT RUN':'ІСКЕ ҚОСЫЛМАҒАН','No result saved yet':'Сақталған нәтиже жоқ','ACTIVE PROJECT':'БЕЛСЕНДІ ЖОБА','DATA MODE':'ДЕРЕК РЕЖИМІ','Illustrative':'Демонстрациялық','TERRAIN DEM':'ЖЕР БЕДЕРІНІҢ САНДЫҚ МОДЕЛІ','Not loaded':'Жүктелмеген','DESIGN':'КОНФИГУРАЦИЯ','panels':'панель','m shield':'м қорғаныс','Workflow status':'Жұмыс барысының күйі','Shared project state across modules':'Барлық модульдердегі ортақ жоба деректері','Coordinates set; site datasets unavailable':'Координаттар берілген; аумақ деректері жоқ','PARTIAL':'ІШІНАРА','Editable local 3D layout':'Өңделетін жергілікті 3D жоспар','READY':'ДАЙЫН','Latest results available':'Соңғы нәтижелер бар','Awaiting scenario run':'Сценарийді іске қосу күтілуде','RUN':'ІСКЕ ҚОСЫЛДЫ','PENDING':'КҮТУДЕ','Transparent grid search; not trained ML':'Ашық торлық іздеу; үйретілген ML емес','DEMO':'ДЕМО','Quick access':'Жылдам өту','Continue the engineering workflow':'Инженерлік жұмысты жалғастыру','Open module':'Модульді ашу','Evidence & limitations':'Деректер мен шектеулер','No estimates presented as measured site data':'Есептер өлшенген дерек ретінде көрсетілмейді','NASA MOLA topography is archived in PDS; Mars Trek provides map layers through OGC WMTS. A data adapter and local extraction pipeline are not yet connected in this MVP.':'NASA MOLA топографиясы PDS жүйесінде сақталады; Mars Trek OGC WMTS арқылы карта қабаттарын береді. Бұл MVP-де дерек адаптері мен өңдеу құбыры қосылмаған.','Energy, radiation and resource estimates use assumptions documented in the calculation module. No survival probability or mission readiness score is generated.':'Энергия, радиация және ресурс бағалары есеп модуліндегі болжамдарға сүйенеді. Тірі қалу ықтималдығы немесе миссия дайындығы есептелмейді.',
     'Site reconnaissance':'Аумақты барлау','Coordinate workspace · data provenance shown per layer':'Аумақ координаттары · әр қабаттың дерек көзі көрсетіледі','Open NASA Mars Trek ↗':'NASA Mars Trek ашу ↗','Mars regional map':'Марстың аймақтық картасы','Click map to set illustrative coordinates · pan/zoom layer integration pending':'Демонстрациялық координат қою үшін картаны басыңыз · жылжыту/масштабтау және қабаттар қосылмаған','DEMO CANVAS':'ДЕМО КАРТА','Elevation (illustrative)':'Биіктік (демо)','Surface imagery (not loaded)':'Беткі сурет (жүктелмеген)','Geology (not loaded)':'Геология (жүктелмеген)','Slope (not loaded)':'Еңіс (жүктелмеген)','N 90° ↑ 0—360°E':'СОЛТҮСТІК ↑ 0—360° Ш','Mars Trek exposes map layers through OGC WMTS. No live tile/data service is connected in this MVP. MOLA elevation products are available from NASA PDS; current canvas is not a scientific basemap.':'Mars Trek карта қабаттарын OGC WMTS арқылы ұсынады. Бұл MVP нақты карта деректеріне қосылмаған. MOLA биіктік деректері NASA PDS жүйесінде бар; қазіргі карта ғылыми негіз емес.','Selected site':'Таңдалған аумақ','Shared with Habitat Designer and Reports':'База жобасы және есептермен ортақ','NO DEM LOADED':'ЦСМ ЖҮКТЕЛМЕГЕН','Site label':'Аумақ атауы','Latitude · degrees':'Ендік · градус','Longitude · degrees east':'Шығыс бойлық · градус','Set project coordinates':'Жоба координаттарын сақтау','Elevation':'Биіктік','Unavailable':'Қолжетімсіз','Slope / roughness':'Еңіс / кедір-бұдырлық','Soil properties':'Топырақ қасиеттері','Not measured here':'Мұнда өлшенбеген','No measured site data is being fabricated. Coordinates are editable demo values; terrain suitability remains unassessed until a georeferenced dataset is loaded.':'Өлшенген аумақ деректері ойдан шығарылмайды. Координаттар — демо мәндер; географиялық деректер жүктелмейінше жарамдылық бағаланбайды.','Site assessment · data coverage':'Аумақ бағасы · дерек қамтуы','Coverage and evidence state, not a suitability score':'Дерек қамту күйі, жарамдылық ұпайы емес','INDICATOR':'КӨРСЕТКІШ','VALUE':'МӘН','STATUS':'КҮЙІ','PROVENANCE':'ДЕРЕК КӨЗІ','USER INPUT':'ПАЙДАЛАНУШЫ ЕНГІЗГЕН','Requires MOLA/DEM extraction':'MOLA/ЦСМ деректерін алу қажет','Geology / regolith':'Геология / реголит','No location-linked product loaded':'Аумаққа қатысты дерек жүктелмеген','Solar / radiation':'Күн / радиация','No local environmental series':'Жергілікті орта деректері жоқ','UNAVAILABLE':'ҚОЛЖЕТІМСІЗ',
     'Habitat configuration':'База конфигурациясы','Shared project design · drag modules on the ground plane':'Ортақ база жобасы · модульдерді жазықтықта сүйреңіз','Reset layout':'Жоспарды қалпына келтіру','Site-linked 3D layout preview':'Аумаққа байланысқан 3D жоспар','Local coordinate grid · simplified design visualization':'Жергілікті координат торы · жеңілдетілген жоба көрінісі','THREE.JS':'THREE.JS','+ Living':'+ Тұрғын модуль','+ Lab':'+ Зертхана','+ Storage':'+ Қойма','+ Corridor':'+ Дәліз','↻ Rotate':'↻ Бұру','− Remove':'− Жою','Placement is relative to a flat local datum; no selected-site DEM has been loaded. Drag a module to reposition. Click to select.':'Орналасу тегіс жергілікті жазықтықта көрсетіледі; аумақ ЦСМ жүктелмеген. Жылжыту үшін сүйреңіз, таңдау үшін басыңыз.','Mission parameters':'Миссия параметрлері','Changes update shared project state':'Өзгерістер ортақ жоба деректерін жаңартады','Crew size':'Экипаж саны','Regolith shielding · m (assumption)':'Реголит қорғанысы · м (болжам)','Solar panels':'Күн панельдері','Battery capacity · kWh':'Аккумулятор сыйымдылығы · кВт·сағ','Module inventory':'Модуль тізімі','Living module':'Тұрғын модуль','Research lab':'Зерттеу зертханасы','Storage':'Қойма','Corridor':'Дәліз','pressurized volume · demo geometry':'Қысымды көлем · демо геометрия','connecting segment · demo geometry':'Жалғау бөлігі · демо геометрия',
@@ -21,14 +21,105 @@ const words = {
   }
 };
 Object.assign(words.ru, {
-  'ARESPLAN AI · ENGINEERING WORKSPACE':'ARESPLAN AI · ИНЖЕНЕРНОЕ ПРОСТРАНСТВО',
+  'QYZYL AI · ENGINEERING WORKSPACE':'QYZYL AI · ИНЖЕНЕРНОЕ ПРОСТРАНСТВО',
   'Shared current configuration':'Текущая общая конфигурация','SITE DATA COVERAGE':'ПОКРЫТИЕ ДАННЫМИ УЧАСТКА','STRESS RUN':'СТРЕСС-ТЕСТ','Terrain: Site DEM, elevation, slope and geology unavailable; coordinates are user input.':'Рельеф: ЦМР, высота, уклон и геология недоступны; координаты введены пользователем.','oxygen:':'кислород:','food:':'пища:','and are editable planning assumptions.':'и являются изменяемыми плановыми допущениями.','m shield':'м защиты','m':'м',
-  'AresPlan AI · ENGINEERING WORKSPACE':'AresPlan AI · ИНЖЕНЕРНОЕ ПРОСТРАНСТВО','Project:':'Проект:','Generated:':'Дата формирования:','Location:':'Участок:','Coordinates:':'Координаты:','Terrain:':'Рельеф:','HABITAT CONFIGURATION':'КОНФИГУРАЦИЯ БАЗЫ','Crew:':'Экипаж:','Components:':'Модули:','Solar panels:':'Солнечные панели:','Regolith shielding assumption:':'Допущение по защите реголитом:','Battery:':'Аккумулятор:','STRESS TEST':'СТРЕСС-ТЕСТ','No simulation run.':'Моделирование не запускалось.','OPTIMIZATION':'ОПТИМИЗАЦИЯ','No candidate search run.':'Поиск вариантов не запускался.','RESOURCE ESTIMATES':'ОЦЕНКА РЕСУРСОВ','DATA SOURCES AND LIMITATIONS':'ИСТОЧНИКИ ДАННЫХ И ОГРАНИЧЕНИЯ','No live terrain data is connected.':'Данные рельефа не подключены.','All calculations are simplified and unvalidated; this report is not for mission design.':'Все расчёты упрощены и не валидированы; отчёт не предназначен для проектирования миссии.','Rates include':'Нормы включают','and are editable planning assumptions.':'и являются изменяемыми плановыми допущениями.','PDF uses the browser print dialog.':'PDF сохраняется через диалог печати браузера.','CSV exports a compact key-value summary.':'CSV содержит краткую сводку значений.','No report field is presented as a measured site result.':'Ни одно поле отчёта не выдаётся за измерение участка.'
+  'Qyzyl AI · ENGINEERING WORKSPACE':'Qyzyl AI · ИНЖЕНЕРНОЕ ПРОСТРАНСТВО','Project:':'Проект:','Generated:':'Дата формирования:','Location:':'Участок:','Coordinates:':'Координаты:','Terrain:':'Рельеф:','HABITAT CONFIGURATION':'КОНФИГУРАЦИЯ БАЗЫ','Crew:':'Экипаж:','Components:':'Модули:','Solar panels:':'Солнечные панели:','Regolith shielding assumption:':'Допущение по защите реголитом:','Battery:':'Аккумулятор:','STRESS TEST':'СТРЕСС-ТЕСТ','No simulation run.':'Моделирование не запускалось.','OPTIMIZATION':'ОПТИМИЗАЦИЯ','No candidate search run.':'Поиск вариантов не запускался.','RESOURCE ESTIMATES':'ОЦЕНКА РЕСУРСОВ','DATA SOURCES AND LIMITATIONS':'ИСТОЧНИКИ ДАННЫХ И ОГРАНИЧЕНИЯ','No live terrain data is connected.':'Данные рельефа не подключены.','All calculations are simplified and unvalidated; this report is not for mission design.':'Все расчёты упрощены и не валидированы; отчёт не предназначен для проектирования миссии.','Rates include':'Нормы включают','and are editable planning assumptions.':'и являются изменяемыми плановыми допущениями.','PDF uses the browser print dialog.':'PDF сохраняется через диалог печати браузера.','CSV exports a compact key-value summary.':'CSV содержит краткую сводку значений.','No report field is presented as a measured site result.':'Ни одно поле отчёта не выдаётся за измерение участка.'
 });
 Object.assign(words.kk, {
-  'ARESPLAN AI · ENGINEERING WORKSPACE':'ARESPLAN AI · ИНЖЕНЕРЛІК ЖҰМЫС КЕҢІСТІГІ',
+  'QYZYL AI · ENGINEERING WORKSPACE':'QYZYL AI · ИНЖЕНЕРЛІК ЖҰМЫС КЕҢІСТІГІ',
   'Shared current configuration':'Ағымдағы ортақ конфигурация','SITE DATA COVERAGE':'АУМАҚ ДЕРЕГІНІҢ ҚАМТЫЛУЫ','STRESS RUN':'СТРЕСС-ТЕСТ','Terrain: Site DEM, elevation, slope and geology unavailable; coordinates are user input.':'Жер бедері: ЦСМ, биіктік, еңіс пен геология қолжетімсіз; координаттарды пайдаланушы енгізді.','oxygen:':'оттегі:','food:':'азық:','and are editable planning assumptions.':'және өзгертілетін жоспарлық болжамдар.','m shield':'м қорғаныс','m':'м',
-  'AresPlan AI · ENGINEERING WORKSPACE':'AresPlan AI · ИНЖЕНЕРЛІК ЖҰМЫС КЕҢІСТІГІ','Project:':'Жоба:','Generated:':'Жасалған күні:','Location:':'Аумақ:','Coordinates:':'Координаттары:','Terrain:':'Жер бедері:','HABITAT CONFIGURATION':'БАЗА КОНФИГУРАЦИЯСЫ','Crew:':'Экипаж:','Components:':'Модульдер:','Solar panels:':'Күн панельдері:','Regolith shielding assumption:':'Реголит қорғанысының болжамы:','Battery:':'Аккумулятор:','STRESS TEST':'СТРЕСС-ТЕСТ','No simulation run.':'Модельдеу іске қосылмады.','OPTIMIZATION':'ОҢТАЙЛАНДЫРУ','No candidate search run.':'Нұсқаларды іздеу іске қосылмады.','RESOURCE ESTIMATES':'РЕСУРС БАҒАЛАРЫ','DATA SOURCES AND LIMITATIONS':'ДЕРЕК КӨЗДЕРІ МЕН ШЕКТЕУЛЕР','No live terrain data is connected.':'Нақты жер бедері деректері қосылмаған.','All calculations are simplified and unvalidated; this report is not for mission design.':'Барлық есептер жеңілдетілген және тексерілмеген; есеп миссия жобалауға арналмаған.','Rates include':'Нормаларға кіреді','and are editable planning assumptions.':'және оларды өзгертуге болады.','PDF uses the browser print dialog.':'PDF браузердің басып шығару терезесі арқылы сақталады.','CSV exports a compact key-value summary.':'CSV қысқаша мәндерді экспорттайды.','No report field is presented as a measured site result.':'Есеп өрісі өлшенген аумақ нәтижесі ретінде көрсетілмейді.'
+  'Qyzyl AI · ENGINEERING WORKSPACE':'Qyzyl AI · ИНЖЕНЕРЛІК ЖҰМЫС КЕҢІСТІГІ','Project:':'Жоба:','Generated:':'Жасалған күні:','Location:':'Аумақ:','Coordinates:':'Координаттары:','Terrain:':'Жер бедері:','HABITAT CONFIGURATION':'БАЗА КОНФИГУРАЦИЯСЫ','Crew:':'Экипаж:','Components:':'Модульдер:','Solar panels:':'Күн панельдері:','Regolith shielding assumption:':'Реголит қорғанысының болжамы:','Battery:':'Аккумулятор:','STRESS TEST':'СТРЕСС-ТЕСТ','No simulation run.':'Модельдеу іске қосылмады.','OPTIMIZATION':'ОҢТАЙЛАНДЫРУ','No candidate search run.':'Нұсқаларды іздеу іске қосылмады.','RESOURCE ESTIMATES':'РЕСУРС БАҒАЛАРЫ','DATA SOURCES AND LIMITATIONS':'ДЕРЕК КӨЗДЕРІ МЕН ШЕКТЕУЛЕР','No live terrain data is connected.':'Нақты жер бедері деректері қосылмаған.','All calculations are simplified and unvalidated; this report is not for mission design.':'Барлық есептер жеңілдетілген және тексерілмеген; есеп миссия жобалауға арналмаған.','Rates include':'Нормаларға кіреді','and are editable planning assumptions.':'және оларды өзгертуге болады.','PDF uses the browser print dialog.':'PDF браузердің басып шығару терезесі арқылы сақталады.','CSV exports a compact key-value summary.':'CSV қысқаша мәндерді экспорттайды.','No report field is presented as a measured site result.':'Есеп өрісі өлшенген аумақ нәтижесі ретінде көрсетілмейді.'
+});
+Object.assign(words.ru, {
+  'QYZYL / MISSION CONTROL':'QYZYL / ЦЕНТР УПРАВЛЕНИЯ',
+  'DEMO DATA':'ДЕМО-ДАННЫЕ',
+  'Crew Capacity':'Вместимость экипажа',
+  'Energy Status':'Статус энергии',
+  'Water Reserves':'Запасы воды',
+  'Oxygen Reserves':'Запасы кислорода',
+  'Radiation Protection':'Радиационная защита',
+  'System Health':'Состояние систем',
+  'SYSTEM HEALTH':'СОСТОЯНИЕ СИСТЕМ',
+  '3D BASE OVERVIEW':'3D-ОБЗОР БАЗЫ',
+  'ENERGY ANALYTICS':'АНАЛИТИКА ЭНЕРГИИ',
+  'AI INSIGHTS':'РЕКОМЕНДАЦИИ ИИ',
+  'MISSION ACTIVITY':'АКТИВНОСТЬ МИССИИ',
+  'Demo Recommendation':'Демо-рекомендация',
+  'Life Support':'Жизнеобеспечение',
+  'Power System':'Энергосистема',
+  'Communication':'Связь',
+  'Radiation Shielding':'Радиационная защита',
+  'Water Recycling':'Переработка воды',
+  'Thermal Control':'Термоконтроль',
+  'Normal':'Норма',
+  'Warning':'Внимание',
+  'Critical':'Критично',
+  'Unknown':'Неизвестно',
+  'Открыть AI Optimization':'Открыть ИИ-оптимизацию'
+});
+Object.assign(words.kk, {
+  'QYZYL / MISSION CONTROL':'QYZYL / БАСҚАРУ ОРТАЛЫҒЫ',
+  'DEMO DATA':'ДЕМО-ДЕРЕКТЕР',
+  'Crew Capacity':'Экипаж сыйымдылығы',
+  'Energy Status':'Энергия күйі',
+  'Water Reserves':'Су қоры',
+  'Oxygen Reserves':'Оттегі қоры',
+  'Radiation Protection':'Радиациялық қорғаныс',
+  'System Health':'Жүйе күйі',
+  'SYSTEM HEALTH':'ЖҮЙЕ КҮЙІ',
+  '3D BASE OVERVIEW':'БАЗАНЫҢ 3D ШОЛУЫ',
+  'ENERGY ANALYTICS':'ЭНЕРГИЯ ТАЛДАУЫ',
+  'AI INSIGHTS':'AI ҰСЫНЫСТАРЫ',
+  'MISSION ACTIVITY':'МИССИЯ БЕЛСЕНДІЛІГІ',
+  'Demo Recommendation':'Демо-ұсыныс',
+  'Life Support':'Тіршілікті қамтамасыз ету',
+  'Power System':'Энергия жүйесі',
+  'Communication':'Байланыс',
+  'Radiation Shielding':'Радиациялық қорғаныс',
+  'Water Recycling':'Суды қайта өңдеу',
+  'Thermal Control':'Термобақылау',
+  'Normal':'Қалыпты',
+  'Warning':'Ескерту',
+  'Critical':'Сыни',
+  'Unknown':'Белгісіз',
+  'Открыть AI Optimization':'AI оңтайландыруды ашу',
+  'Вращение камеры и zoom · клик по модулю покажет параметры':'Камераны бұру және zoom · модульді бассаңыз параметрлері шығады',
+  'Мониторинг подсистем по данным проекта':'Жоба деректері бойынша жүйелер мониторингі',
+  'Суточный профиль: производство / потребление / заряд батареи':'Тәуліктік профиль: өндіріс / тұтыну / батарея заряды',
+  'Анализ конфигурации и рекомендации':'Конфигурацияны талдау және ұсыныстар',
+  'Последние события, тесты и изменения конфигурации':'Соңғы оқиғалар, тесттер және конфигурация өзгерістері',
+  'Критических проблем по текущим допущениям не выявлено.':'Ағымдағы болжамдар бойынша сыни мәселелер анықталған жоқ.',
+  'История событий пуста. Сохраните базу или запустите стресс-тест.':'Оқиғалар тарихы бос. Базаны сақтаңыз немесе стресс-тестті іске қосыңыз.',
+  'ТЕКУЩАЯ':'АҒЫМДАҒЫ',
+  'РЕКОМЕНДУЕМАЯ':'ҰСЫНЫЛАТЫН',
+  'жилых модулей':'тұрғын модуль',
+  'панелей · нагрузка':'панель · жүктеме',
+  'м реголита':'м реголит',
+  'Ослабление по упрощённой модели':'Жеңілдетілген модель бойынша әлсіреу',
+  'Часть подсистем без датчиков (Unknown)':'Кейбір жүйелерде датчиктер жоқ (Unknown)',
+  'Моделирование сценариев':'Сценарийлерді модельдеу',
+  'Интерактивная проверка устойчивости сохраненной 3D-базы · демо-модель':'Сақталған 3D базаның тұрақтылығын интерактивті тексеру · демо-модель',
+  'Выберите сценарий':'Сценарийді таңдаңыз',
+  'Интенсивность от 10% до 100%; длительность в часах':'Қарқындылық 10%-дан 100%-ға дейін; ұзақтығы сағатпен',
+  'Пылевая буря':'Шаңды дауыл',
+  'Радиационное событие':'Радиациялық оқиға',
+  'Экстремальная температура':'Экстремалды температура',
+  'Отказ энергосистемы':'Энергия жүйесінің істен шығуы',
+  'Отказ оборудования':'Жабдықтың істен шығуы',
+  'Интенсивность сценария':'Сценарий қарқындылығы',
+  'Длительность · часы':'Ұзақтығы · сағат',
+  'Количество людей (экипаж)':'Адам саны (экипаж)',
+  'Режим энергосбережения (авто-отключение второстепенных модулей)':'Энергия үнемдеу режимі (қосалқы модульдерді автоматты өшіру)',
+  'Второе событие:':'Екінші оқиға:',
+  'Нет':'Жоқ',
+  'Запустить моделирование':'Модельдеуді іске қосу',
+  'Таймлайн (Play)':'Таймлайн (Play)',
+  '3D-симуляция сохранённой базы':'Сақталған базаның 3D симуляциясы',
+  'Реакция базы на выбранный сценарий в реальном времени':'Таңдалған сценарийге базаның нақты уақыттағы реакциясы',
+  'Таймлайн и заряд батареи':'Таймлайн және батарея заряды',
+  'Интенсивность 2-го события':'2-оқиға қарқындылығы',
+  'Длительность 2-го события · часы':'2-оқиға ұзақтығы · сағат',
+  'чел.':'адам'
 });
 let language = localStorage.getItem('aresplan-language') || 'ru';
 export function getLanguage() { return language; }
@@ -45,9 +136,22 @@ export function translateText(value, locale = language) {
   return result;
 }
 export function applyTranslations(root = document.body, locale = language) {
-  root.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = translateText(el.dataset.i18n, locale); });
+  root.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n;
+    el.textContent = locale === 'en' ? key : translateText(key, locale);
+  });
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
-  for(const node of nodes) { const original=node.nodeValue; if(original.trim()) node.nodeValue=translateText(original,locale); }
-  root.querySelectorAll('[aria-label]').forEach(el=>el.setAttribute('aria-label',translateText(el.getAttribute('aria-label'),locale)));
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const raw = node.nodeValue;
+    if (!raw || !raw.trim()) continue;
+    if (node.__origText === undefined) node.__origText = raw;
+    node.nodeValue = locale === 'en' ? node.__origText : translateText(node.__origText, locale);
+  }
+  root.querySelectorAll('[aria-label]').forEach(el => {
+    if (el.dataset.origAria === undefined) el.dataset.origAria = el.getAttribute('aria-label');
+    const base = el.dataset.origAria;
+    el.setAttribute('aria-label', locale === 'en' ? base : translateText(base, locale));
+  });
 }

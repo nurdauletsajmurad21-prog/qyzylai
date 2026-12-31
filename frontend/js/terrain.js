@@ -62,7 +62,27 @@ let map;
 let selectedMarker;
 let tileLayers = {};
 let modelCleanup = () => {};
+let measurePoints = [];
+let measureLinks = [];
+let selectedMeasureId = null;
+let nextMeasureId = 1;
+let measureLayerGroup = null;
 const modelCache = new Map();
+const R_MARS_KM = 3389.5;
+
+function marsDistanceKm(lat1, lon1, lat2, lon2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R_MARS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+function formatMarsDist(km) {
+  if (km < 1) return `${Math.round(km * 1000)} м`;
+  if (km < 10) return `${km.toFixed(2)} км`;
+  return `${km.toFixed(1).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} км`;
+}
 
 function getSelectedModelKey() {
   const name = (state.site.name || '').toLowerCase();
@@ -116,7 +136,7 @@ const SITE_DATA = {
     solarSource: 'Topographic shadowing estimate',
     verdict: 'СРЕДНЕ',
     verdictLevel: 'warn',
-    aiTip: 'Плотная атмосфера на дне упрощает посадку и лучше защищает от радиации, есть доступ к разным породам. Но высокие стены затеняют солнечные панели и есть риск оползней — нужен ядерный реактор Kilopower.',
+    aiTip: 'Плотная атмосфера на дне упрощает посадку и лучше защищает от радиации, есть доступ к разным породам. Но высокие стены затеняют солнечные панели и есть риск оползней — нужен ядерный реактор.',
   },
   gale: {
     elevation: '−4,500 m (crater floor below datum)',
@@ -262,20 +282,20 @@ export function renderTerrain(root) {
   const initModel = initKey ? MODELS[initKey] : null;
   const initData = initKey ? SITE_DATA[initKey] : null;
 
-  root.innerHTML = `<div class="section-row"><div><h2>Site reconnaissance</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="button" id="open-terrain-3d" style="display:${initModel ? 'inline-flex' : 'none'}">3D</button></div></div>
+  root.innerHTML = `<div class="section-row"><div><h2>Site reconnaissance</h2></div></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">${presetBtns}</div>
-<div class="split"><section class="card"><div class="card-head"><div><div class="card-title">Mars regional map</div><div class="card-sub">Live 256 px WMTS tiles · zoom and pan · click to set site coordinates</div></div><span class="eyebrow-tag">NASA WMTS</span></div><div class="map-box"><div id="mars-map" role="application" aria-label="Interactive Mars map; click to choose coordinates"></div><div class="map-overlay"><select id="terrain-layer" aria-label="Mars basemap"><option value="viking">Viking Color Mosaic</option><option value="mola">MOLA Elevation (colorized relief)</option></select></div><div class="map-legend">Equirectangular · 0—360°E</div></div><div class="footnote">Tiles stream from NASA Mars Trek using its public OGC WMTS service. Preset site indicators display reference values from NASA / USGS / MOLA datasets.</div></section><aside class="card"><div class="card-head"><div><div class="card-title">Selected site</div><div class="card-sub">Shared with Habitat Designer and Reports</div></div><span class="tag ${initData ? 'good' : 'warn'}" id="site-dem-tag" style="display:none">${initData ? 'REFERENCE DATA' : 'NO POINT DEM QUERY'}</span></div><div class="form-row"><label>Site label</label><input id="site-name" value="${escapeHtml(state.site.name)}"></div><div class="grid grid-2"><div class="form-row"><label>Latitude · degrees</label><input type="number" id="site-lat" min="-90" max="90" step="0.01" value="${state.site.latitude}"></div><div class="form-row"><label>Longitude · degrees east</label><input type="number" id="site-lon" min="0" max="360" step="0.01" value="${state.site.longitude}"></div></div><button class="button full" id="apply-coords">Set project coordinates</button><hr class="divider"><div class="status-row"><strong>Elevation</strong><span id="side-elev">${initData ? initData.elevation : 'Unavailable'}</span></div><div class="status-row"><strong>Slope / roughness</strong><span id="side-slope">${initData ? initData.slope : 'Unavailable'}</span></div><div class="status-row"><strong>Soil properties</strong><span id="side-soil">${initData ? initData.geology : 'Not measured here'}</span></div><div class="status-row"><strong>Вода / лёд</strong><span id="side-ice">${initData ? initData.ice : '—'}</span></div><div id="ai-site-box" style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(224,96,62,0.08);border:1px solid rgba(224,96,62,0.28)"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:12px;letter-spacing:0.04em;color:#fad8cc">ИИ-подсказка по строительству</strong><span class="tag ${initData ? initData.verdictLevel : 'warn'}" id="ai-verdict-tag">${initData ? initData.verdict : 'ОЦЕНКА'}</span></div><div id="ai-site-tip" style="font-size:12.5px;line-height:1.45;color:#e6dcd8">${initData ? initData.aiTip : 'Выберите пресет NASA или любую точку на карте, чтобы получить оценку пригодности.'}</div></div></aside></div><section class="card" style="margin-top:14px"><div class="card-head"><div><div class="card-title">Site assessment · data coverage</div><div class="card-sub">Reference values from NASA / USGS / MOLA where available</div></div></div><table class="table"><thead><tr><th>INDICATOR</th><th>VALUE</th><th>PROVENANCE</th></tr></thead><tbody><tr><td>Coordinates</td><td id="coords-readout">${state.site.latitude.toFixed(2)}°, ${state.site.longitude.toFixed(2)}°E</td><td>Project state</td></tr><tr><td>Elevation</td><td id="tbl-elev">${initData ? initData.elevation : '—'}</td><td id="tbl-elev-src">${initData ? initData.elevationSource : 'Requires MOLA/DEM extraction'}</td></tr><tr><td>Geology / regolith</td><td id="tbl-geo">${initData ? initData.geology : '—'}</td><td id="tbl-geo-src">${initData ? initData.geologySource : 'No location-linked product loaded'}</td></tr><tr><td>Solar / radiation</td><td id="tbl-sol">${initData ? initData.solar : '—'}</td><td id="tbl-sol-src">${initData ? initData.solarSource : 'No local environmental series'}</td></tr></tbody></table></section>
-<div id="terrain-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(4,8,14,0.88);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:18px">
-  <div class="card" style="width:100%;max-width:980px;height:min(82vh,680px);display:flex;flex-direction:column;border-color:#2d5a48;box-shadow:0 24px 70px rgba(0,0,0,0.72)">
+<div class="split"><section class="card"><div class="card-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div><div class="card-title">Mars regional map</div></div><button type="button" class="button" id="open-terrain-3d" style="display:${initModel ? 'inline-flex' : 'none'};padding:6px 14px;font-size:12px">3D</button></div><div class="map-box"><div id="mars-map" role="application" aria-label="Interactive Mars map; click to choose coordinates"></div><div class="map-overlay" style="display:flex;align-items:center;gap:8px"><div id="terrain-layer-dropdown" style="position:relative;z-index:600;width:170px"><button type="button" id="terrain-layer-toggle" aria-label="Mars basemap" style="width:100%;height:30px;display:inline-flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px 0 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(10,11,15,0.82);backdrop-filter:blur(12px);color:#f3eae6;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,0.35)"><span id="terrain-layer-current">Viking Color Mosaic</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.85;flex-shrink:0"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div id="terrain-layer-menu" style="display:none;position:absolute;top:36px;left:0;width:100%;box-sizing:border-box;padding:5px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);background:rgba(10,11,15,0.92);backdrop-filter:blur(16px) saturate(140%);box-shadow:0 12px 32px rgba(0,0,0,0.6)"><button type="button" class="layer-option" data-layer="viking" style="display:flex;width:100%;text-align:left;padding:7px 11px;border:0;border-radius:9px;background:rgba(224,96,62,0.18);color:#ffece5;font-size:12px;cursor:pointer;white-space:nowrap">Viking Color Mosaic</button><button type="button" class="layer-option" data-layer="mola" style="display:flex;width:100%;text-align:left;padding:7px 11px;border:0;border-radius:9px;background:transparent;color:#d6cbc6;font-size:12px;cursor:pointer;white-space:nowrap">MOLA</button></div></div><button type="button" id="terrain-measure-btn" title="Измерить расстояние (Esc — выход)" style="min-width:86px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(10,11,15,0.82);backdrop-filter:blur(10px);color:#f3eae6;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap">Измерить</button></div><div class="map-legend">Equirectangular · 0—360°E</div></div></section><aside class="card"><div class="card-head"><div><div class="card-title">Selected site</div><div class="card-sub">Shared with Habitat Designer and Reports</div></div><span class="tag ${initData ? 'good' : 'warn'}" id="site-dem-tag" style="display:none">${initData ? 'REFERENCE DATA' : 'NO POINT DEM QUERY'}</span></div><div class="form-row"><label>Site label</label><input id="site-name" value="${escapeHtml(state.site.name)}"></div><div class="grid grid-2"><div class="form-row"><label>Latitude · degrees</label><input type="number" id="site-lat" min="-90" max="90" step="0.01" value="${state.site.latitude}"></div><div class="form-row"><label>Longitude · degrees east</label><input type="number" id="site-lon" min="0" max="360" step="0.01" value="${state.site.longitude}"></div></div><button class="button full" id="apply-coords">Set project coordinates</button><hr class="divider"><div class="status-row"><strong>Elevation</strong><span id="side-elev">${initData ? initData.elevation : 'Unavailable'}</span></div><div class="status-row"><strong>Slope / roughness</strong><span id="side-slope">${initData ? initData.slope : 'Unavailable'}</span></div><div class="status-row"><strong>Soil properties</strong><span id="side-soil">${initData ? initData.geology : 'Not measured here'}</span></div><div class="status-row"><strong>Вода / лёд</strong><span id="side-ice">${initData ? initData.ice : '—'}</span></div><div id="ai-site-box" style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(224,96,62,0.08);border:1px solid rgba(224,96,62,0.28)"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:12px;letter-spacing:0.04em;color:#fad8cc">ИИ-подсказка по строительству</strong><span class="tag ${initData ? initData.verdictLevel : 'warn'}" id="ai-verdict-tag">${initData ? initData.verdict : 'ОЦЕНКА'}</span></div><div id="ai-site-tip" style="font-size:12.5px;line-height:1.45;color:#e6dcd8">${initData ? initData.aiTip : 'Выберите пресет NASA или любую точку на карте, чтобы получить оценку пригодности.'}</div></div></aside></div><section class="card" style="margin-top:14px"><div class="card-head"><div><div class="card-title">Site assessment · data coverage</div></div></div><table class="table"><thead><tr><th>INDICATOR</th><th>VALUE</th><th>PROVENANCE</th></tr></thead><tbody><tr><td>Coordinates</td><td id="coords-readout">${state.site.latitude.toFixed(2)}°, ${state.site.longitude.toFixed(2)}°E</td><td>Project state</td></tr><tr><td>Elevation</td><td id="tbl-elev">${initData ? initData.elevation : '—'}</td><td id="tbl-elev-src">${initData ? initData.elevationSource : 'Requires MOLA/DEM extraction'}</td></tr><tr><td>Geology / regolith</td><td id="tbl-geo">${initData ? initData.geology : '—'}</td><td id="tbl-geo-src">${initData ? initData.geologySource : 'No location-linked product loaded'}</td></tr><tr><td>Solar / radiation</td><td id="tbl-sol">${initData ? initData.solar : '—'}</td><td id="tbl-sol-src">${initData ? initData.solarSource : 'No local environmental series'}</td></tr></tbody></table></section>
+<div id="terrain-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(6,7,11,0.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:18px">
+  <div class="card" style="width:100%;max-width:980px;height:min(82vh,680px);display:flex;flex-direction:column;border-radius:22px;border:1px solid rgba(255,255,255,0.14);background:linear-gradient(155deg,rgba(255,255,255,0.055),rgba(255,255,255,0.01) 45%,rgba(255,255,255,0.02)),rgba(8,9,14,0.86);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.18),0 24px 70px rgba(0,0,0,0.75)">
     <div class="card-head" style="margin-bottom:10px">
       <div>
         <div class="card-title" id="terrain-modal-title">3D Terrain Model</div>
         <div class="card-sub" id="terrain-modal-sub">Drag to orbit · scroll to zoom</div>
       </div>
-      <button type="button" class="button button-quiet" id="close-terrain-3d">✕ Close</button>
+      <button type="button" class="button button-quiet" id="close-terrain-3d" style="background:rgba(14,15,20,0.88);border:1px solid rgba(255,255,255,0.14);color:#e6deda;box-shadow:none">✕ Close</button>
     </div>
-    <div id="terrain-3d-canvas" style="position:relative;flex:1;min-height:0;border-radius:8px;overflow:hidden;border:1px solid #25323a;background:#090d14">
-      <div id="terrain-3d-status" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9ab9aa;font:12px monospace;pointer-events:none">Loading 3D model…</div>
+    <div id="terrain-3d-canvas" style="position:relative;flex:1;min-height:0;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,0.10);background:#0a0b0f">
+      <div id="terrain-3d-status" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c7b6b0;font:12px monospace;pointer-events:none">Loading 3D model…</div>
     </div>
   </div>
 </div>`;
@@ -293,10 +313,10 @@ export function renderTerrain(root) {
     root.querySelectorAll('[data-preset]').forEach(btn => {
       const pName = (btn.dataset.preset || '').trim().toLowerCase();
       const active = !!pName && curName === pName;
-      btn.style.borderColor = active ? '#65e4b1' : '';
-      btn.style.background = active ? 'rgba(101,228,177,0.16)' : '';
-      btn.style.color = active ? '#d6fff0' : '';
-      btn.style.boxShadow = active ? '0 0 0 1px rgba(101,228,177,0.38)' : '';
+      btn.style.borderColor = active ? '#ff6a33' : '';
+      btn.style.background = active ? 'rgba(224,96,62,0.20)' : '';
+      btn.style.color = active ? '#ffece5' : '';
+      btn.style.boxShadow = active ? '0 0 0 1px rgba(255,106,51,0.42), 0 0 14px rgba(224,96,62,0.28)' : '';
     });
     const setText = (sel, val) => { const el = root.querySelector(sel); if (el) el.textContent = val; };
     const setTag = (sel, ok, text) => {
@@ -372,12 +392,39 @@ export function renderTerrain(root) {
 
   root.querySelector('#apply-coords').onclick = () => setCoords();
   root.querySelector('#site-name').onchange = () => setCoords();
-  root.querySelector('#terrain-layer').onchange = event => {
-    Object.entries(tileLayers).forEach(([key, layer]) => {
-      if (key === event.target.value) layer.addTo(map);
-      else map.removeLayer(layer);
-    });
-  };
+  const layerDropdown = root.querySelector('#terrain-layer-dropdown');
+  const layerToggle = root.querySelector('#terrain-layer-toggle');
+  const layerCurrent = root.querySelector('#terrain-layer-current');
+  const layerMenu = root.querySelector('#terrain-layer-menu');
+  const layerOpts = root.querySelectorAll('.layer-option');
+
+  const closeLayerMenu = () => { if (layerMenu) layerMenu.style.display = 'none'; };
+  if (layerToggle && layerMenu) {
+    layerToggle.onclick = e => {
+      e.stopPropagation();
+      layerMenu.style.display = layerMenu.style.display === 'block' ? 'none' : 'block';
+    };
+  }
+  layerOpts.forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      const val = btn.dataset.layer;
+      if (layerCurrent) layerCurrent.textContent = btn.textContent;
+      layerOpts.forEach(o => {
+        const active = o.dataset.layer === val;
+        o.style.background = active ? 'rgba(224,96,62,0.18)' : 'transparent';
+        o.style.color = active ? '#ffece5' : '#d6cbc6';
+      });
+      Object.entries(tileLayers).forEach(([key, layer]) => {
+        if (key === val) layer.addTo(map);
+        else map.removeLayer(layer);
+      });
+      closeLayerMenu();
+    };
+  });
+  document.addEventListener('click', e => {
+    if (layerDropdown && !layerDropdown.contains(e.target)) closeLayerMenu();
+  });
   root.querySelectorAll('[data-preset]').forEach(btn => {
     btn.onclick = () => {
       const p = PRESETS.find(x => x.name === btn.dataset.preset);
@@ -729,7 +776,122 @@ function initMap(root, onPick) {
   selectedMarker = L.circleMarker([lat, toLeafletLon(lon)], {
     radius: 6, color: '#d6fff0', weight: 2, fillColor: '#65e4b1', fillOpacity: 1,
   }).addTo(map);
+
+  measureLayerGroup = L.layerGroup().addTo(map);
+  const measureBtn = root.querySelector('#terrain-measure-btn');
+  let measureMode = false;
+
+  const renderMeasurements = () => {
+    if (!measureLayerGroup) return;
+    measureLayerGroup.clearLayers();
+    let totalKm = 0;
+
+    // Рисуем линии только парами: (0-1), (2-3), (4-5)...
+    for (let i = 1; i < measurePoints.length; i += 2) {
+      const a = measurePoints[i - 1];
+      const b = measurePoints[i];
+      const latlngs = [[a.lat, toLeafletLon(a.lon)], [b.lat, toLeafletLon(b.lon)]];
+      L.polyline(latlngs, {
+        color: '#ff6a33',
+        weight: 2.5,
+        dashArray: '6 6',
+        opacity: 0.95,
+      }).addTo(measureLayerGroup);
+
+      const segKm = marsDistanceKm(a.lat, a.lon, b.lat, b.lon);
+      totalKm += segKm;
+      const midLat = (a.lat + b.lat) / 2;
+      const midLon = (toLeafletLon(a.lon) + toLeafletLon(b.lon)) / 2;
+      L.marker([midLat, midLon], {
+        interactive: false,
+        icon: L.divIcon({
+          className: 'measure-seg-label',
+          html: `<div style="display:inline-block;width:max-content;background:rgba(10,11,15,0.92);border:1px solid rgba(255,106,51,0.55);color:#ffece5;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:600;white-space:nowrap;transform:translate(-50%,-50%);box-shadow:0 4px 12px rgba(0,0,0,0.5)">${formatMarsDist(segKm)}</div>`,
+          iconSize: null,
+        }),
+      }).addTo(measureLayerGroup);
+    }
+
+    // Уникальные точки (без дубликатов при магнитной привязке)
+    const uniquePoints = [];
+    measurePoints.forEach(p => {
+      if (!uniquePoints.some(u => u.id === p.id)) uniquePoints.push(p);
+    });
+
+    uniquePoints.forEach((p, idx) => {
+      const isPendingStart = measurePoints.length % 2 === 1 && measurePoints[measurePoints.length - 1].id === p.id;
+      const pin = L.circleMarker([p.lat, toLeafletLon(p.lon)], {
+        radius: isPendingStart ? 7 : 6,
+        color: isPendingStart ? '#ffffff' : '#ffece5',
+        weight: isPendingStart ? 2.5 : 2,
+        fillColor: '#ff6a33',
+        fillOpacity: 1,
+      }).addTo(measureLayerGroup);
+    });
+
+    if (measureBtn && measureMode) {
+      const pairsCount = Math.floor(measurePoints.length / 2);
+      measureBtn.textContent = pairsCount >= 1
+        ? `Измерение: ${formatMarsDist(totalKm)} (Esc)`
+        : 'Измерение... (Esc)';
+    }
+  };
+
+  const clearMeasurements = () => {
+    measurePoints = [];
+    measureLinks = [];
+    selectedMeasureId = null;
+    renderMeasurements();
+  };
+
+  const setMeasureMode = on => {
+    measureMode = on;
+    if (measureBtn) {
+      measureBtn.style.background = on ? 'rgba(224,96,62,0.28)' : 'rgba(10,11,15,0.82)';
+      measureBtn.style.borderColor = on ? '#ff6a33' : 'rgba(255,255,255,0.16)';
+      measureBtn.style.color = on ? '#ffece5' : '#f3eae6';
+      measureBtn.textContent = on ? 'Измерение... (Esc)' : 'Измерить';
+    }
+    element.style.cursor = on ? 'crosshair' : '';
+    clearMeasurements();
+  };
+
+  if (measureBtn) {
+    measureBtn.onclick = e => {
+      e.stopPropagation();
+      setMeasureMode(!measureMode);
+    };
+  }
+
+  if (window.__qyzylMeasureEscHandler) {
+    window.removeEventListener('keydown', window.__qyzylMeasureEscHandler);
+  }
+  window.__qyzylMeasureEscHandler = e => {
+    if (e.key === 'Escape' && measureMode) {
+      setMeasureMode(false);
+    }
+  };
+  window.addEventListener('keydown', window.__qyzylMeasureEscHandler);
+
+  renderMeasurements();
+
   map.on('click', event => {
+    if (measureMode) {
+      const mLat = Math.max(-90, Math.min(90, event.latlng.lat));
+      const mLon = fromLeafletLon(event.latlng.lng);
+      let snapped = { id: nextMeasureId++, lat: mLat, lon: mLon };
+      const clickPt = map.latLngToContainerPoint(event.latlng);
+      for (const mp of measurePoints) {
+        const mpPt = map.latLngToContainerPoint([mp.lat, toLeafletLon(mp.lon)]);
+        if (clickPt.distanceTo(mpPt) < 16) {
+          snapped = { id: mp.id, lat: mp.lat, lon: mp.lon };
+          break;
+        }
+      }
+      measurePoints.push(snapped);
+      renderMeasurements();
+      return;
+    }
     const latClicked = Math.max(-90, Math.min(90, event.latlng.lat));
     const lonClicked = fromLeafletLon(event.latlng.lng);
     ++molaReqSeq;

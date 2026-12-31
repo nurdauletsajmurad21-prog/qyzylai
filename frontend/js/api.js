@@ -1,4 +1,4 @@
-// Unified FastAPI client for AresPlan AI with automatic offline fallback.
+// Unified FastAPI client for Qyzyl AI with automatic offline fallback.
 const API_BASE = `${window.location.protocol}//${window.location.hostname || 'localhost'}:8000`;
 
 async function postJson(path, body, timeoutMs = 1500) {

@@ -13,7 +13,7 @@ const EXTRA_SECTIONS = [
     title: 'Энергетика и тепло',
     items: [
       { id: 'solar_field', name: 'Солнечные панели', color: '#0ea5e9', icon: '▦', desc: 'Основной источник энергии днём, с поворотом к солнцу.' },
-      { id: 'kilopower', name: 'Реактор Kilopower', color: '#f59e0b', icon: '☢', desc: 'Компактный ядерный генератор для ночи и пылевых бурь.' },
+      { id: 'kilopower', name: 'Реактор', color: '#f59e0b', icon: '☢', desc: 'Компактный ядерный генератор для ночи и пылевых бурь.' },
       { id: 'battery', name: 'Аккумуляторный блок', color: '#eab308', icon: '▮', desc: 'Накопители энергии для сглаживания перепадов день/ночь.' },
       { id: 'radiator', name: 'Радиаторы охлаждения', color: '#94a3b8', icon: '▤', desc: 'Внешние панели для сброса лишнего тепла от оборудования.' },
     ],
@@ -24,7 +24,7 @@ const EXTRA_SECTIONS = [
       { id: 'greenhouse', name: 'Оранжерея / Теплица', color: '#22c55e', icon: '❋', desc: 'Гидропоника: выращивание еды и переработка CO₂ в O₂.' },
       { id: 'regolith', name: 'Переработка реголита', color: '#d97706', icon: '◧', desc: 'Добыча воды из льда/грунта и сырьё для 3D-печати.' },
       { id: 'sabatier', name: 'Топливный завод', color: '#f97316', icon: '⬡', desc: 'Реактор Сабатье: производство метана (CH₄) и LOX.' },
-      { id: 'drill', name: 'Буровая установка', color: '#64748b', icon: '▲', desc: 'Выносной модуль для добычи льда и глубинного грунта.' },
+      { id: 'drill', name: 'Буровая установка (ISRU 3-в-1)', color: '#64748b', icon: '▲', desc: 'Комплекс 3-в-1: бурение льда и грунта, плавление и фильтрация воды, электролиз H₂O → O₂ + H₂.' },
     ],
   },
   {
@@ -106,10 +106,16 @@ export function renderHabitat(root) {
       <div>
         <h2>Habitat configuration</h2>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <div id="top-crew-wrap" style="display:flex;align-items:center;gap:6px;padding:0 10px 0 12px;height:36px;border-radius:10px;background:rgba(12,13,18,0.88);border:1px solid rgba(255,255,255,0.14);color:#e6deda;font-size:12px">
+          <span style="opacity:0.75">Экипаж:</span>
+          <button type="button" id="top-crew-dec" style="width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#fff;cursor:pointer;line-height:1;padding:0">−</button>
+          <span id="top-crew-val" style="min-width:22px;text-align:center;font-weight:700;color:#fff5f2">${state.habitat.crew || 6}</span>
+          <button type="button" id="top-crew-inc" style="width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#fff;cursor:pointer;line-height:1;padding:0">+</button>
+          <span style="opacity:0.6">чел.</span>
+        </div>
         <button type="button" class="button" id="top-save-btn" style="background:#c84b2a;border-color:#e0603e;color:#fff5f2;font-weight:600">Сохранить</button>
-        <button class="button button-quiet" id="clear-layout">Clear</button>
-        <button class="button button-quiet" id="reset-layout">Reset layout</button>
+        <button class="button button-quiet" id="clear-layout" style="background:rgba(12,13,18,0.88);border:1px solid rgba(255,255,255,0.14);color:#e6deda;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none">Очистить</button>
       </div>
     </div>
     <div class="split" style="display:block">
@@ -118,7 +124,7 @@ export function renderHabitat(root) {
           <div>
             <div class="card-title">Site-linked 3D layout preview</div>
           </div>
-          <span class="eyebrow-tag">THREE.JS</span>
+
         </div>
         <div class="canvas3d" id="habitat-canvas">
           <div class="toolbar">
@@ -127,7 +133,7 @@ export function renderHabitat(root) {
             <button id="view-iso" title="Reset view (0)" style="min-width:86px;height:30px;display:inline-flex;align-items:center;justify-content:center">Iso</button>
             <button type="button" id="ux-measure-btn" title="Измерить расстояние (Esc — выход)" style="min-width:86px;height:30px;display:inline-flex;align-items:center;justify-content:center">Измерить</button>
           </div>
-          <button type="button" id="toggle-fullscreen" title="На весь экран" aria-label="Fullscreen" style="position:absolute;top:10px;right:10px;z-index:20;width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;font-size:16px;border-radius:7px;border:1px solid #6b3325;background:rgba(20,14,13,0.9);color:#fad8cc;cursor:pointer">⤢</button>
+          <button type="button" id="toggle-fullscreen" title="На весь экран (F)" aria-label="Fullscreen" style="position:absolute;top:12px;right:12px;z-index:20;width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:10px;background:rgba(12,14,19,0.68);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.14);color:rgba(240,235,233,0.9);cursor:pointer;box-shadow:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;display:block"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
           <div id="corridor-mode-pill" style="display:none;position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:30;background:rgba(14,32,26,0.96);border:1px solid #43b991;border-radius:999px;padding:6px 14px;font-size:12px;color:#a7f3d0;box-shadow:0 8px 24px rgba(0,0,0,0.5);pointer-events:none">🔗 Режим коридора: выбери 1-й модуль</div>
           <button type="button" id="fs-drawer-toggle" title="Скрыть / показать панель" aria-label="Toggle module panel" style="display:none;position:fixed;top:50%;right:280px;transform:translateY(-50%);z-index:10001;width:22px;height:52px;padding:0;align-items:center;justify-content:center;font-size:15px;border-radius:8px 0 0 8px;border:1px solid #2d5a48;border-right:none;background:rgba(10,16,23,0.92);color:#9be7c7;cursor:pointer;transition:right 0.28s cubic-bezier(0.22,1,0.36,1)">›</button>
           <aside id="habitat-fs-drawer" style="display:none;position:fixed;top:0;right:0;bottom:0;width:280px;z-index:10000;background:rgba(10,16,23,0.96);backdrop-filter:blur(12px);border-left:1px solid #2d5a48;padding:16px;overflow-y:auto;flex-direction:column;gap:12px;box-shadow:-12px 0 40px rgba(0,0,0,0.55);transform:translateX(0);transition:transform 0.28s cubic-bezier(0.22,1,0.36,1)">
@@ -446,25 +452,6 @@ export function renderHabitat(root) {
   };
 
   root.querySelector('#clear-layout').onclick = clearAll;
-  root.querySelector('#reset-layout').onclick = () => {
-    sim.dust = false;
-    sim.flare = false;
-    sim.showInfra = true;
-    window.__aresPos = {};
-    window.__aresLinks = [];
-    window.__aresExtras = [];
-    syncFxButtons();
-    for (const id of Object.keys(state.habitat.modules)) {
-      update(`habitat.modules.${id}`, id === 'living' || id === 'research' ? 1 : id === 'corridor' ? 2 : 0);
-    }
-    update('habitat.panels', 8);
-    const panelCtrl = root.querySelector('#panel-control');
-    if (panelCtrl) {
-      panelCtrl.value = 8;
-      panelCtrl.nextElementSibling.value = 8;
-    }
-    refresh();
-  };
 
   // Fullscreen 3D mode + right-hand module drawer
   const canvasBox = root.querySelector('#habitat-canvas');
@@ -478,6 +465,7 @@ export function renderHabitat(root) {
   const syncDrawer = () => {
     const enterFsBtn = root.querySelector('#toggle-fullscreen');
     if (!isFullscreen) {
+      document.body.classList.remove('habitat-fs-active');
       if (enterFsBtn) enterFsBtn.style.display = 'flex';
       if (fsDrawer) fsDrawer.style.display = 'none';
       if (fsToggle) fsToggle.style.display = 'none';
@@ -485,19 +473,28 @@ export function renderHabitat(root) {
       canvasBox.style.cssText = '';
       return;
     }
+    document.body.classList.add('habitat-fs-active');
     if (enterFsBtn) enterFsBtn.style.display = 'none';
     if (fsDrawer) {
       fsDrawer.style.display = 'flex';
+      fsDrawer.style.height = '100vh';
+      fsDrawer.style.maxHeight = '100vh';
+      fsDrawer.style.top = '0';
+      fsDrawer.style.right = '0';
+      fsDrawer.style.bottom = '0';
+      fsDrawer.style.zIndex = '10002';
       fsDrawer.style.transform = drawerOpen ? 'translateX(0)' : 'translateX(100%)';
     }
     if (fsToggle) {
       fsToggle.style.display = 'flex';
       fsToggle.style.right = drawerOpen ? '280px' : '0px';
+      fsToggle.style.zIndex = '10003';
       fsToggle.textContent = drawerOpen ? '›' : '‹';
     }
     if (fsTopActions) {
       fsTopActions.style.display = 'flex';
       fsTopActions.style.right = drawerOpen ? '292px' : '12px';
+      fsTopActions.style.zIndex = '10001';
     }
     canvasBox.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:9998;border-radius:0;border:none;margin:0;';
   };
@@ -509,12 +506,26 @@ export function renderHabitat(root) {
       if (fsBtn) { fsBtn.textContent = '⤡'; fsBtn.title = 'Выйти из полного экрана'; }
     } else {
       if (fsBtn) { fsBtn.textContent = '⤢'; fsBtn.title = 'На весь экран'; }
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
     }
     syncDrawer();
     window.dispatchEvent(new Event('resize'));
   };
 
   if (fsBtn) fsBtn.onclick = () => setFullscreen(!isFullscreen);
+  const onFsKey = (e) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') {
+      if (!document.body.contains(canvasBox)) { window.removeEventListener('keydown', onFsKey); return; }
+      e.preventDefault();
+      setFullscreen(!isFullscreen);
+    }
+  };
+  window.addEventListener('keydown', onFsKey);
   if (fsToggle) fsToggle.onclick = () => { drawerOpen = !drawerOpen; syncDrawer(); };
   const fsClose = root.querySelector('#fs-drawer-close');
   if (fsClose) fsClose.onclick = () => { drawerOpen = false; syncDrawer(); };
@@ -525,6 +536,19 @@ export function renderHabitat(root) {
   const fsSave = root.querySelector('#fs-save-btn');
   const topSave = root.querySelector('#top-save-btn');
   if (topSave && fsSave) topSave.onclick = () => fsSave.click();
+  const topCrewVal = root.querySelector('#top-crew-val');
+  const setTopCrew = (delta) => {
+    const cur = Number(state.habitat.crew) || 6;
+    const next = Math.max(2, Math.min(40, cur + delta));
+    update('habitat.crew', next);
+    if (topCrewVal) topCrewVal.textContent = next;
+    const aiCrew = root.querySelector('#ai-crew');
+    if (aiCrew) aiCrew.value = next;
+  };
+  const topCrewDec = root.querySelector('#top-crew-dec');
+  const topCrewInc = root.querySelector('#top-crew-inc');
+  if (topCrewDec) topCrewDec.onclick = () => setTopCrew(-1);
+  if (topCrewInc) topCrewInc.onclick = () => setTopCrew(1);
   if (fsSave) {
     fsSave.onclick = () => {
       const mods = state.habitat?.modules || {};
@@ -539,7 +563,7 @@ export function renderHabitat(root) {
       // Base-wide requirements
       if (countLiving < 1) errors.push('Нет жилого модуля (нужен минимум 1).');
       if (!hasExtra('solar_field') && !hasExtra('kilopower')) {
-        errors.push('Нет источника питания (добавьте Солнечные панели или Реактор Kilopower).');
+        errors.push('Нет источника питания (добавьте Солнечные панели или Реактор).');
       }
       if (!hasExtra('sanitation') && !hasExtra('regolith') && !hasExtra('drill') && !hasExtra('greenhouse')) {
         errors.push('Нет источника/системы воды (добавьте Санитарный блок, Переработку реголита, Буровую установку или Оранжерею).');
@@ -561,7 +585,7 @@ export function renderHabitat(root) {
         living: 'Жилой модуль', research: 'Лаборатория', storage: 'Склад',
         greenhouse: 'Оранжерея', shelter: 'Радиац. убежище', workshop: 'Мастерская',
         gym: 'Спортзал', sanitation: 'Санитарный блок', garage: 'Гараж для роверов',
-        sabatier: 'Топливный завод', regolith: 'Переработка реголита', drill: 'Буровая установка',
+        sabatier: 'Топливный завод', regolith: 'Переработка реголита', drill: 'Буровая установка (ISRU 3-в-1)',
         charger: 'Зарядная станция', droneport: 'Дрон-порт', weather: 'Метеостанция',
         telescope: 'Обсерватория', radiator: 'Радиаторы охлаждения'
       };
@@ -701,7 +725,7 @@ function buildScene(container, sim) {
   const T = window.THREE;
   const scene = new T.Scene();
   scene.background = new T.Color('#0a1117');
-  scene.fog = new T.FogExp2(0x0a1117, 0);
+  scene.fog = new T.FogExp2(0x0a1117, 0.0085);
 
   const camera = new T.PerspectiveCamera(48, 1, 0.1, 180);
   if (window.__aresCam?.pos) {
@@ -1344,16 +1368,7 @@ function buildScene(container, sim) {
     objects.push(g);
   });
 
-  for (let i = 0; i < state.habitat.panels; i++) {
-    const a = Math.PI + ((i + 0.5) / state.habitat.panels) * Math.PI;
-    const p = new T.Mesh(
-      new T.BoxGeometry(3.1, 0.13, 1.45),
-      new T.MeshStandardMaterial({ color: 0x173d5a, emissive: 0x0b5c84, emissiveIntensity: 0.22, metalness: 0.6 })
-    );
-    p.position.set(Math.cos(a) * 14.5, 0.9, Math.sin(a) * 14.5);
-    p.rotation.y = -a + Math.PI / 2;
-    base.add(p);
-  }
+  // Legacy auto-spawned floating blue panels removed so they don't clip through corridors/modules
 
   // ====== 8-ZONE EXTERNAL INFRASTRUCTURE (Command, Life Support, Medical, Antenna, Airlock, Pad, Rover) ======
   const hasBase = !!sim.showInfra;
@@ -1485,7 +1500,19 @@ function buildScene(container, sim) {
     research: { title: 'Научная лаборатория', cap: '3–4 исследователя', radius: 1.95 },
     storage: { title: 'Склад и техобслуживание', cap: 'до 15 т грузов', radius: 1.95 },
     corridor: { title: 'Соединительный коридор', cap: 'герметичный переход', radius: 0.9 },
-    kilopower: { title: 'Ядерный реактор Kilopower', cap: '10 кВт · автономный', radius: 1.95 },
+    kilopower: { title: 'Реактор', cap: '10 кВт · автономный', radius: 1.95 },
+    drill: { title: 'Буровая установка (ISRU 3-в-1)', cap: 'бурение · вода · O₂ / H₂', radius: 1.6 },
+    solar: { title: 'Солнечная ферма', cap: 'энергогенерация', radius: 2.0 },
+    greenhouse: { title: 'Оранжерея', cap: 'пища · O₂ · вода', radius: 2.1 },
+    sabatier: { title: 'Топливный завод (Сабатье)', cap: 'CH₄ и O₂', radius: 1.8 },
+    regolith: { title: 'Переработка реголита', cap: 'стройматериалы · вода', radius: 1.8 },
+    sanitation: { title: 'Санитарный блок', cap: 'рециркуляция воды', radius: 1.5 },
+    battery: { title: 'Аккумуляторный блок', cap: 'резервное питание', radius: 1.4 },
+    airlock: { title: 'Шлюз', cap: 'выход на поверхность', radius: 1.4 },
+    shelter: { title: 'Радиационное укрытие', cap: 'защита экипажа', radius: 1.9 },
+    weather: { title: 'Метеостанция', cap: 'мониторинг пыли и радиации', radius: 1.0 },
+    rover: { title: 'Гараж / Ровер', cap: 'разведка участка', radius: 1.8 },
+    landing: { title: 'Посадочная площадка', cap: 'приём грузов', radius: 2.6 },
   };
 
   let hud = container.querySelector('#habitat-ux-hud');
@@ -1497,7 +1524,7 @@ function buildScene(container, sim) {
   }
   hud.innerHTML = `
     <div id="ux-ruler" style="display:none;pointer-events:auto;background:rgba(16,12,12,0.92);backdrop-filter:blur(10px);border:1px solid #6b3325;border-radius:10px;padding:7px 11px;font:12px monospace;color:#fad8cc;box-shadow:0 6px 20px rgba(0,0,0,0.45)">Измерение: кликайте по точкам (Esc — выход)</div>
-    <div id="ux-inspector" style="display:none;pointer-events:auto;background:rgba(16,12,12,0.94);backdrop-filter:blur(12px);border:1px solid rgba(107,51,37,0.85);border-radius:12px;padding:12px 14px;font-size:12px;color:#f5ece9;box-shadow:0 10px 28px rgba(0,0,0,0.5)">
+    <div id="ux-inspector" style="display:none;pointer-events:auto;background:linear-gradient(155deg,rgba(255,255,255,0.055),rgba(255,255,255,0.01) 45%,rgba(255,255,255,0.02)),rgba(8,9,14,0.80);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:12px 14px;font-size:12px;color:#f5ece9;box-shadow:inset 0 1px 1px rgba(255,255,255,0.18),0 14px 36px rgba(0,0,0,0.58)">
       <div style="display:flex;flex-direction:column;gap:3px;margin-bottom:8px">
         <b id="insp-title" style="font-size:13px;font-weight:600;color:#fff5f2;line-height:1.25">Модуль</b>
         <span id="insp-cap" style="font-size:11px;color:#b8978e"></span>
@@ -1579,12 +1606,13 @@ function buildScene(container, sim) {
 
   const makeDistLabel = (text, x, y, z) => {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 72;
+    canvas.width = 512;
+    canvas.height = 144;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = 'rgba(10, 16, 23, 0.88)';
+    ctx.scale(2, 2);
+    ctx.fillStyle = 'rgba(10, 14, 20, 0.92)';
     ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(6, 6, 244, 60, 14);
     else ctx.rect(6, 6, 244, 60);
@@ -1597,10 +1625,14 @@ function buildScene(container, sim) {
     ctx.fillText(text, 128, 36);
 
     const tex = new T.CanvasTexture(canvas);
+    tex.generateMipmaps = false;
+    tex.minFilter = T.LinearFilter;
+    tex.magFilter = T.LinearFilter;
+    tex.needsUpdate = true;
     const mat = new T.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
     const sprite = new T.Sprite(mat);
     sprite.position.set(x, y, z);
-    sprite.scale.set(4.2, 1.18, 1);
+    sprite.scale.set(4.6, 1.3, 1);
     return sprite;
   };
 
@@ -2109,7 +2141,7 @@ function buildScene(container, sim) {
     rover.position.set(Math.cos(ra) * 11.2, 0, Math.sin(ra) * 11.2);
     rover.rotation.y = -ra + Math.PI / 2;
 
-    const targetFogDensity = sim.dust ? 0.044 : 0;
+    const targetFogDensity = sim.dust ? 0.044 : 0.0085;
     scene.fog.density += (targetFogDensity - scene.fog.density) * 0.06;
     scene.fog.color.lerp(sim.dust ? new T.Color(0x632813) : new T.Color(0x0a1117), 0.06);
     scene.background.lerp(sim.dust ? new T.Color(0x3a190d) : new T.Color(0x0a1117), 0.06);

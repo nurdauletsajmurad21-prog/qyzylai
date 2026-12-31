@@ -1,6 +1,6 @@
 const defaults = {
   project: { id: 'ARES-01', name: 'ARES-01', updatedAt: null },
-  site: { latitude: 18.65, longitude: 77.45, name: 'Jezero Crater · demo site', elevationM: null, source: 'Illustrative coordinates; no local DEM loaded', layer: 'Elevation', sites: [] },
+  site: { latitude: 18.65, longitude: 77.45, name: 'Jezero Crater', elevationM: null, source: 'Illustrative coordinates; no local DEM loaded', layer: 'Elevation', sites: [] },
   habitat: { crew: 12, panels: 0, shieldingM: 1.6, batteryKWh: 120, modules: { living: 0, research: 0, storage: 0, corridor: 0 }, selected: null },
   stress: { scenario: 'dust', intensity: 0.65, durationH: 18 },
   optimization: { objective: 'balanced', result: null },
@@ -11,7 +11,11 @@ const STORAGE_KEY = 'aresplan-project-v2';
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return saved ? { ...structuredClone(defaults), ...saved, site: { ...defaults.site, ...saved.site }, habitat: { ...defaults.habitat, ...saved.habitat, modules: { ...defaults.habitat.modules, ...saved.habitat?.modules } }, resources: { ...defaults.resources, ...saved.resources }, stress: { ...defaults.stress, ...saved.stress } } : structuredClone(defaults);
+    const merged = saved ? { ...structuredClone(defaults), ...saved, site: { ...defaults.site, ...saved.site }, habitat: { ...defaults.habitat, ...saved.habitat, modules: { ...defaults.habitat.modules, ...saved.habitat?.modules } }, resources: { ...defaults.resources, ...saved.resources }, stress: { ...defaults.stress, ...saved.stress } } : structuredClone(defaults);
+    if (typeof merged.site?.name === 'string' && /jezero crater\s*[·•-]\s*demo site/i.test(merged.site.name)) {
+      merged.site.name = 'Jezero Crater';
+    }
+    return merged;
   } catch { return structuredClone(defaults); }
 }
 export const state = load();
