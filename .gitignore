@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.env
+
+frontend/source/gale/model.obj
+*.zip
+frontend/textures/source/
+frontend/textures/textures/

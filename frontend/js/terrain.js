@@ -1,0 +1,627 @@
+import { state, update } from './state.js';
+
+const WMTS = 'https://trek.nasa.gov/tiles/Mars/EQ';
+const LAYERS = {
+  viking: {
+    name: 'Viking Color Mosaic',
+    id: 'Mars_Viking_MDIM21_ClrMosaic_global_232m',
+    attribution: 'NASA / JPL-Caltech / USGS · Viking MDIM 2.1',
+  },
+  mola: {
+    name: 'MOLA Elevation (colorized relief)',
+    id: 'Mars_MGS_MOLA_ClrShade_merge_global_463m',
+    attribution: 'NASA / JPL-Caltech / GSFC · MGS MOLA',
+  },
+};
+
+const PRESETS = [
+  { name: 'Jezero Crater', lat: 18.38, lon: 77.58, zoom: 5, modelKey: 'jezero' },
+  { name: 'Olympus Mons', lat: 18.65, lon: 226.20, zoom: 4, modelKey: 'olympus' },
+  { name: 'Valles Marineris', lat: -13.90, lon: 300.80, zoom: 4, modelKey: 'valles' },
+  { name: 'Gale Crater', lat: -5.40, lon: 137.80, zoom: 5, modelKey: 'gale' },
+];
+
+const MODELS = {
+  jezero: {
+    title: 'Jezero Crater — Interactive 3D Terrain Model',
+    subtitle: 'GLTF mesh (textures/source/jezero.gltf) · drag to orbit, scroll to zoom',
+    btnLabel: '▲ 3D Jezero Crater',
+    sideLabel: '▲ Open 3D model (Jezero Crater)',
+    type: 'glb',
+    path: './textures/source/jezero.gltf',
+  },
+  olympus: {
+    title: 'Olympus Mons — Interactive 3D Terrain Model',
+    subtitle: 'FBX mesh (source/OlympusMons_LP.fbx) · Base Color / Normal / Roughness / AO · drag to orbit, scroll to zoom',
+    btnLabel: '▲ 3D Olympus Mons',
+    sideLabel: '▲ Open 3D model (Olympus Mons)',
+    type: 'fbx',
+    path: './source/OlympusMons_LP.fbx',
+  },
+  valles: {
+    title: 'Valles Marineris — Interactive 3D Canyon Model',
+    subtitle: 'GLB mesh (valles-marineris.glb) · drag to orbit, scroll to zoom',
+    btnLabel: '▲ 3D Valles Marineris',
+    sideLabel: '▲ Open 3D model (Valles Marineris)',
+    type: 'glb',
+    path: './valles-marineris.glb',
+  },
+  gale: {
+    title: 'Gale Crater — Interactive 3D Terrain Model',
+    subtitle: 'OBJ mesh (source/gale/model.obj) · drag to orbit, scroll to zoom',
+    btnLabel: '▲ 3D Gale Crater',
+    sideLabel: '▲ Open 3D model (Gale Crater)',
+    type: 'obj',
+    path: './source/gale/model.obj',
+    texture: './textures/texture.png',
+  },
+};
+
+let map;
+let selectedMarker;
+let tileLayers = {};
+let modelCleanup = () => {};
+const modelCache = new Map();
+
+function getSelectedModelKey() {
+  const name = (state.site.name || '').toLowerCase();
+  if (name === 'точка на карте') return null;
+  if (name.includes('jezero')) return 'jezero';
+  if (name.includes('olympus')) return 'olympus';
+  if (name.includes('valles') || name.includes('marineris')) return 'valles';
+  if (name.includes('gale')) return 'gale';
+  return null;
+}
+
+const SITE_DATA = {
+  jezero: {
+    elevation: '−2,600 m (below Mars datum)',
+    elevationSource: 'NASA Science / MOLA',
+    slope: 'Low in basin floor; steep delta scarps',
+    geology: 'Basalt, carbonates & clay-rich delta sediments',
+    geologySource: 'NASA Perseverance / JPL',
+    ice: 'Низкое (следы древнего озера, глины)',
+    solar: '~590 W/m² peak (~200–250 mSv/yr surface rad)',
+    solarSource: 'Mars orbital baseline / NASA RAD',
+    verdict: 'ХОРОШО',
+    verdictLevel: 'good',
+    aiTip: 'Отличный баланс: ровное дно удобно для посадки и модулей, много солнечной энергии и глин для производства стройматериалов. Минус — мало доступного водяного льда, воду придётся экономить или везти.',
+  },
+  olympus: {
+    elevation: '+21,290 m above Mars datum',
+    elevationSource: 'NASA MOLA / USGS',
+    slope: 'Gentle flanks (~5°); cliffs up to 9 km at base',
+    geology: 'Basaltic & mafic lava flows (shield volcano)',
+    geologySource: 'ESA Mars Express / USGS',
+    ice: 'Очень низкое (крайне сухой базальт)',
+    solar: 'High thin-air irradiance (~600 W/m²); higher rad',
+    solarSource: 'Altitude-adjusted Mars baseline',
+    verdict: 'РИСКОВАННО',
+    verdictLevel: 'bad',
+    aiTip: 'Сложное место для базы: из-за огромной высоты атмосфера слишком разрежена для парашютной посадки, повышена радиация и почти нет воды. Плюс — сильный солнечный поток и потенциальные лавовые трубки для укрытия.',
+  },
+  valles: {
+    elevation: '−7,000 to −11,000 m below plateau',
+    elevationSource: 'NASA MOLA / HiRISE',
+    slope: 'Extreme canyon walls; flat trough floors',
+    geology: 'Layered sediments, basaltic rock & landslide deposits',
+    geologySource: 'USGS / Mars Reconnaissance Orbiter',
+    ice: 'Среднее (локальный лёд в тени склонов)',
+    solar: 'Reduced daylight duration in deep troughs',
+    solarSource: 'Topographic shadowing estimate',
+    verdict: 'СРЕДНЕ',
+    verdictLevel: 'warn',
+    aiTip: 'Плотная атмосфера на дне упрощает посадку и лучше защищает от радиации, есть доступ к разным породам. Но высокие стены затеняют солнечные панели и есть риск оползней — нужен ядерный реактор Kilopower.',
+  },
+  gale: {
+    elevation: '−4,500 m (crater floor below datum)',
+    elevationSource: 'NASA Curiosity / MOLA',
+    slope: 'Smooth plains; rising Aeolis Mons (~5.5 km)',
+    geology: 'Mudstones, clays, sulfates & basaltic regolith',
+    geologySource: 'NASA Curiosity / JPL',
+    ice: 'Умеренное (гидратированные минералы и сульфаты)',
+    solar: '~580 W/m² peak; ~0.64 mSv/day (~234 mSv/yr)',
+    solarSource: 'Curiosity RAD / REMS',
+    verdict: 'ХОРОШО',
+    verdictLevel: 'good',
+    aiTip: 'Один из самых проверенных участков: хорошо изучен Curiosity, ровный рельеф и гидратированные грунты (можно извлекать воду). Минус — пылевые бури и отсутствие крупных открытых ледников рядом.',
+  },
+};
+
+// Веса формулы пригодности участка (сумма = 1.0)
+const SUITABILITY_WEIGHTS = {
+  slope: 0.25,     // уклон / ровность площадки
+  ice: 0.25,       // доступность воды / льда
+  elevation: 0.20, // плотность атмосферы для посадки
+  solar: 0.15,     // солнечная энергия
+  radiation: 0.15, // естественная защита от радиации
+};
+
+const PRESET_SCORES = {
+  jezero:  { slope: 85, ice: 35, elevation: 75, solar: 85, radiation: 65, radiusDeg: 8 },
+  olympus: { slope: 45, ice: 10, elevation: 15, solar: 95, radiation: 25, radiusDeg: 10 },
+  valles:  { slope: 35, ice: 55, elevation: 95, solar: 40, radiation: 85, radiusDeg: 14 },
+  gale:    { slope: 80, ice: 55, elevation: 85, solar: 80, radiation: 70, radiusDeg: 8 },
+};
+
+function computeSuitability(scores) {
+  const pct = Math.round(
+    scores.slope * SUITABILITY_WEIGHTS.slope +
+    scores.ice * SUITABILITY_WEIGHTS.ice +
+    scores.elevation * SUITABILITY_WEIGHTS.elevation +
+    scores.solar * SUITABILITY_WEIGHTS.solar +
+    scores.radiation * SUITABILITY_WEIGHTS.radiation
+  );
+  const verdictLevel = pct >= 68 ? 'good' : pct >= 45 ? 'warn' : 'bad';
+  const verdict = pct >= 68 ? 'ХОРОШО' : pct >= 45 ? 'СРЕДНЕ' : 'РИСКОВАННО';
+  return { pct, verdict, verdictLevel };
+}
+
+function buildFormulaSummary(scores, pct, nearbyName) {
+  const labels = [
+    ['ровный рельеф', scores.slope],
+    ['доступ к воде/льду', scores.ice],
+    ['условия посадки', scores.elevation],
+    ['солнечная энергия', scores.solar],
+    ['защита от радиации', scores.radiation],
+  ].sort((a, b) => b[1] - a[1]);
+  const best = labels[0];
+  const worst = labels[labels.length - 1];
+  const prefix = nearbyName ? `Рядом с ${nearbyName}: ` : '';
+  return `${prefix}расчётный индекс ${pct}%. Главный плюс — ${best[0]} (${best[1]}/100), главный риск — ${worst[0]} (${worst[1]}/100).`;
+}
+
+function findNearestPresetKey(lat, lon) {
+  let bestKey = null;
+  let bestDist = Infinity;
+  for (const p of PRESETS) {
+    const dLat = lat - p.lat;
+    let dLon = Math.abs(lon - p.lon);
+    if (dLon > 180) dLon = 360 - dLon;
+    const dist = Math.hypot(dLat, dLon);
+    const maxR = PRESET_SCORES[p.modelKey]?.radiusDeg ?? 8;
+    if (dist <= maxR && dist < bestDist) {
+      bestDist = dist;
+      bestKey = p.modelKey;
+    }
+  }
+  return bestKey;
+}
+
+function getPointAnalysis(lat, lon, exactKey = null) {
+  const key = exactKey || findNearestPresetKey(lat, lon);
+  if (key && SITE_DATA[key]) {
+    const base = SITE_DATA[key];
+    const scores = PRESET_SCORES[key];
+    const { pct, verdict, verdictLevel } = computeSuitability(scores);
+    const nearbyLabel = exactKey ? null : PRESETS.find(p => p.modelKey === key)?.name;
+    return {
+      ...base,
+      scores,
+      pct,
+      verdict,
+      verdictLevel,
+      isNearby: !exactKey,
+      aiTip: `${buildFormulaSummary(scores, pct, nearbyLabel)} ${base.aiTip}`,
+    };
+  }
+
+  const absLat = Math.abs(Number(lat) || 0);
+  const scores = absLat >= 60
+    ? { slope: 55, ice: 95, elevation: 65, solar: 25, radiation: 60 }
+    : absLat >= 35
+    ? { slope: 75, ice: 70, elevation: 70, solar: 60, radiation: 60 }
+    : { slope: 65, ice: 25, elevation: 60, solar: 90, radiation: 55 };
+
+  const { pct, verdict, verdictLevel } = computeSuitability(scores);
+  const zone = absLat >= 60
+    ? {
+        elevation: 'Зависит от шапки (приполярная зона)',
+        slope: 'Умеренный, ледяные уступы и террасы',
+        geology: 'Водяной и углекислотный лёд, пылевые слои',
+        ice: 'Высокое (близко к поверхности)',
+      }
+    : absLat >= 35
+    ? {
+        elevation: 'Среднеширотные равнины (оценка по широте)',
+        slope: 'Преимущественно плавный, местами кратеры',
+        geology: 'Базальтовый реголит, возможный подповерхностный лёд',
+        ice: 'Среднее (возможны линзы льда под грунтом)',
+      }
+    : {
+        elevation: 'Экваториальная зона (оценка по широте)',
+        slope: 'Варьируется: равнины или склоны кратеров',
+        geology: 'Сухой базальтовый реголит и пыль',
+        ice: 'Низкое (глубокое залегание, сухой грунт)',
+      };
+
+  return {
+    ...zone,
+    scores,
+    pct,
+    verdict,
+    verdictLevel,
+    isNearby: false,
+    aiTip: buildFormulaSummary(scores, pct, null),
+  };
+}
+
+export function renderTerrain(root) {
+  modelCleanup();
+
+  const presetBtns = PRESETS.map(
+    p => `<button type="button" class="chip-button" data-preset="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button>`
+  ).join('');
+
+  const initKey = getSelectedModelKey();
+  const initModel = initKey ? MODELS[initKey] : null;
+  const initData = initKey ? SITE_DATA[initKey] : null;
+
+  root.innerHTML = `<div class="section-row"><div><h2>Site reconnaissance</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="button" id="open-terrain-3d" style="display:${initModel ? 'inline-flex' : 'none'}">3D</button></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">${presetBtns}</div>
+<div class="split"><section class="card"><div class="card-head"><div><div class="card-title">Mars regional map</div><div class="card-sub">Live 256 px WMTS tiles · zoom and pan · click to set site coordinates</div></div><span class="eyebrow-tag">NASA WMTS</span></div><div class="map-box"><div id="mars-map" role="application" aria-label="Interactive Mars map; click to choose coordinates"></div><div class="map-overlay"><select id="terrain-layer" aria-label="Mars basemap"><option value="viking">Viking Color Mosaic</option><option value="mola">MOLA Elevation (colorized relief)</option></select></div><div class="map-legend">Equirectangular · 0—360°E</div></div><div class="footnote">Tiles stream from NASA Mars Trek using its public OGC WMTS service. Preset site indicators display reference values from NASA / USGS / MOLA datasets.</div></section><aside class="card"><div class="card-head"><div><div class="card-title">Selected site</div><div class="card-sub">Shared with Habitat Designer and Reports</div></div><span class="tag ${initData ? 'good' : 'warn'}" id="site-dem-tag">${initData ? 'REFERENCE DATA' : 'NO POINT DEM QUERY'}</span></div><div class="form-row"><label>Site label</label><input id="site-name" value="${escapeHtml(state.site.name)}"></div><div class="grid grid-2"><div class="form-row"><label>Latitude · degrees</label><input type="number" id="site-lat" min="-90" max="90" step="0.01" value="${state.site.latitude}"></div><div class="form-row"><label>Longitude · degrees east</label><input type="number" id="site-lon" min="0" max="360" step="0.01" value="${state.site.longitude}"></div></div><button class="button full" id="apply-coords">Set project coordinates</button><hr class="divider"><div class="status-row"><strong>Elevation</strong><span id="side-elev">${initData ? initData.elevation : 'Unavailable'}</span></div><div class="status-row"><strong>Slope / roughness</strong><span id="side-slope">${initData ? initData.slope : 'Unavailable'}</span></div><div class="status-row"><strong>Soil properties</strong><span id="side-soil">${initData ? initData.geology : 'Not measured here'}</span></div><div class="status-row"><strong>Вода / лёд</strong><span id="side-ice">${initData ? initData.ice : '—'}</span></div><div id="ai-site-box" style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(224,96,62,0.08);border:1px solid rgba(224,96,62,0.28)"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:12px;letter-spacing:0.04em;color:#fad8cc">ИИ-подсказка по строительству</strong><span class="tag ${initData ? initData.verdictLevel : 'warn'}" id="ai-verdict-tag">${initData ? initData.verdict : 'ОЦЕНКА'}</span></div><div id="ai-site-tip" style="font-size:12.5px;line-height:1.45;color:#e6dcd8">${initData ? initData.aiTip : 'Выберите пресет NASA или любую точку на карте, чтобы получить оценку пригодности.'}</div></div></aside></div><section class="card" style="margin-top:14px"><div class="card-head"><div><div class="card-title">Site assessment · data coverage</div><div class="card-sub">Reference values from NASA / USGS / MOLA where available</div></div></div><table class="table"><thead><tr><th>INDICATOR</th><th>VALUE</th><th>STATUS</th><th>PROVENANCE</th></tr></thead><tbody><tr><td>Coordinates</td><td id="coords-readout">${state.site.latitude.toFixed(2)}°, ${state.site.longitude.toFixed(2)}°E</td><td><span class="tag good">USER INPUT</span></td><td>Project state</td></tr><tr><td>Elevation</td><td id="tbl-elev">${initData ? initData.elevation : '—'}</td><td><span class="tag ${initData ? 'good' : 'warn'}" id="tbl-elev-tag">${initData ? 'REFERENCE' : 'UNAVAILABLE'}</span></td><td id="tbl-elev-src">${initData ? initData.elevationSource : 'Requires MOLA/DEM extraction'}</td></tr><tr><td>Geology / regolith</td><td id="tbl-geo">${initData ? initData.geology : '—'}</td><td><span class="tag ${initData ? 'good' : 'warn'}" id="tbl-geo-tag">${initData ? 'REFERENCE' : 'UNAVAILABLE'}</span></td><td id="tbl-geo-src">${initData ? initData.geologySource : 'No location-linked product loaded'}</td></tr><tr><td>Solar / radiation</td><td id="tbl-sol">${initData ? initData.solar : '—'}</td><td><span class="tag ${initData ? 'good' : 'warn'}" id="tbl-sol-tag">${initData ? 'REFERENCE' : 'UNAVAILABLE'}</span></td><td id="tbl-sol-src">${initData ? initData.solarSource : 'No local environmental series'}</td></tr></tbody></table></section>
+<div id="terrain-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(4,8,14,0.88);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:18px">
+  <div class="card" style="width:100%;max-width:980px;height:min(82vh,680px);display:flex;flex-direction:column;border-color:#2d5a48;box-shadow:0 24px 70px rgba(0,0,0,0.72)">
+    <div class="card-head" style="margin-bottom:10px">
+      <div>
+        <div class="card-title" id="terrain-modal-title">3D Terrain Model</div>
+        <div class="card-sub" id="terrain-modal-sub">Drag to orbit · scroll to zoom</div>
+      </div>
+      <button type="button" class="button button-quiet" id="close-terrain-3d">✕ Close</button>
+    </div>
+    <div id="terrain-3d-canvas" style="position:relative;flex:1;min-height:0;border-radius:8px;overflow:hidden;border:1px solid #25323a;background:#090d14">
+      <div id="terrain-3d-status" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9ab9aa;font:12px monospace;pointer-events:none">Loading 3D model…</div>
+    </div>
+  </div>
+</div>`;
+
+  const sync3dButtons = () => {
+    const key = getSelectedModelKey();
+    const model = key ? MODELS[key] : null;
+    const data = key ? SITE_DATA[key] : null;
+    const topBtn = root.querySelector('#open-terrain-3d');
+    if (topBtn) {
+      topBtn.style.display = model ? 'inline-flex' : 'none';
+      topBtn.textContent = '3D';
+    }
+    const curName = (root.querySelector('#site-name')?.value || state.site?.name || '').trim().toLowerCase();
+    root.querySelectorAll('[data-preset]').forEach(btn => {
+      const pName = (btn.dataset.preset || '').trim().toLowerCase();
+      const active = !!pName && curName === pName;
+      btn.style.borderColor = active ? '#e0603e' : '';
+      btn.style.background = active ? 'rgba(224,96,62,0.18)' : '';
+      btn.style.color = active ? '#fad8cc' : '';
+      btn.style.boxShadow = active ? '0 0 0 1px rgba(224,96,62,0.35)' : '';
+    });
+    const setText = (sel, val) => { const el = root.querySelector(sel); if (el) el.textContent = val; };
+    const setTag = (sel, ok, text) => {
+      const el = root.querySelector(sel);
+      if (el) {
+        el.textContent = text;
+        el.className = `tag ${ok ? 'good' : 'warn'}`;
+      }
+    };
+    const latVal = Number(root.querySelector('#site-lat')?.value ?? state.site.latitude) || 0;
+    const lonVal = Number(root.querySelector('#site-lon')?.value ?? state.site.longitude) || 0;
+    const analysis = getPointAnalysis(latVal, lonVal, key);
+
+    setTag('#site-dem-tag', !!data || analysis.isNearby, data ? 'REFERENCE DATA' : analysis.isNearby ? 'РАЙОН ПРЕСЕТА' : 'ОЦЕНКА ПО ШИРОТЕ');
+    setText('#side-elev', analysis.elevation);
+    setText('#side-slope', analysis.slope);
+    setText('#side-soil', analysis.geology);
+    setText('#side-ice', analysis.ice);
+
+    const verdictEl = root.querySelector('#ai-verdict-tag');
+    if (verdictEl) {
+      verdictEl.textContent = `${analysis.pct}% · ${analysis.verdict}`;
+      verdictEl.className = `tag ${analysis.verdictLevel}`;
+    }
+    setText('#ai-site-tip', analysis.aiTip);
+
+    setText('#tbl-elev', data ? data.elevation : '—');
+    setTag('#tbl-elev-tag', !!data, data ? 'REFERENCE' : 'UNAVAILABLE');
+    setText('#tbl-elev-src', data ? data.elevationSource : 'Requires MOLA/DEM extraction');
+    setText('#tbl-geo', data ? data.geology : '—');
+    setTag('#tbl-geo-tag', !!data, data ? 'REFERENCE' : 'UNAVAILABLE');
+    setText('#tbl-geo-src', data ? data.geologySource : 'No location-linked product loaded');
+    setText('#tbl-sol', data ? data.solar : '—');
+    setTag('#tbl-sol-tag', !!data, data ? 'REFERENCE' : 'UNAVAILABLE');
+    setText('#tbl-sol-src', data ? data.solarSource : 'No local environmental series');
+  };
+
+  initMap(root, sync3dButtons);
+  sync3dButtons();
+
+  const open3dBtn = root.querySelector('#open-terrain-3d');
+  const close3dBtn = root.querySelector('#close-terrain-3d');
+  if (open3dBtn) open3dBtn.onclick = () => openModal();
+  if (close3dBtn) close3dBtn.onclick = () => closeModal();
+
+  const setCoords = (zoom) => {
+    const lat = Number(root.querySelector('#site-lat').value);
+    const lon = Number(root.querySelector('#site-lon').value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < 0 || lon > 360) {
+      return alert('Latitude must be −90…90 and longitude 0…360°E.');
+    }
+    update('site.latitude', lat);
+    update('site.longitude', lon);
+    update('site.name', root.querySelector('#site-name').value || 'Untitled site');
+    root.querySelector('#coords-readout').textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°E`;
+    setMarker(lat, lon);
+    if (map) map.setView([lat, toLeafletLon(lon)], typeof zoom === 'number' ? zoom : map.getZoom());
+    sync3dButtons();
+  };
+
+  root.querySelector('#apply-coords').onclick = () => setCoords();
+  root.querySelector('#site-name').onchange = () => setCoords();
+  root.querySelector('#terrain-layer').onchange = event => {
+    Object.entries(tileLayers).forEach(([key, layer]) => {
+      if (key === event.target.value) layer.addTo(map);
+      else map.removeLayer(layer);
+    });
+  };
+  root.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.onclick = () => {
+      const p = PRESETS.find(x => x.name === btn.dataset.preset);
+      if (!p) return;
+      root.querySelector('#site-name').value = p.name;
+      root.querySelector('#site-lat').value = p.lat;
+      root.querySelector('#site-lon').value = p.lon;
+      setCoords(p.zoom);
+    };
+  });
+
+  // 3D Modal handlers
+  const modal = root.querySelector('#terrain-modal');
+  const openModal = () => {
+    const key = getSelectedModelKey();
+    if (!key) return;
+    const cfg = MODELS[key];
+    root.querySelector('#terrain-modal-title').textContent = cfg.title;
+    root.querySelector('#terrain-modal-sub').textContent = cfg.subtitle;
+    modal.style.display = 'flex';
+    mountTerrainModel(cfg, root.querySelector('#terrain-3d-canvas'), root.querySelector('#terrain-3d-status'));
+  };
+  const closeModal = () => {
+    modal.style.display = 'none';
+    modelCleanup();
+  };
+  modal.onclick = e => {
+    if (e.target === modal) closeModal();
+  };
+}
+
+function mountTerrainModel(cfg, container, statusEl) {
+  modelCleanup();
+  if (!window.THREE) {
+    statusEl.textContent = 'Three.js could not load. Check internet connection for CDN.';
+    return;
+  }
+  statusEl.style.display = 'flex';
+  statusEl.textContent = `Loading ${cfg.path}…`;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#0b1018');
+  scene.fog = new THREE.FogExp2(0x0b1018, 0.008);
+
+  const w = container.clientWidth || 800;
+  const h = container.clientHeight || 500;
+  const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 2000);
+  camera.position.set(0, 18, 38);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setSize(w, h);
+  container.appendChild(renderer.domElement);
+
+  const controls = THREE.OrbitControls ? new THREE.OrbitControls(camera, renderer.domElement) : null;
+  if (controls) {
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.6;
+  }
+
+  scene.add(new THREE.HemisphereLight(0xc8dcf0, 0x3b241c, 1.35));
+  const sun = new THREE.DirectionalLight(0xffe6cc, 2.1);
+  sun.position.set(30, 45, 25);
+  scene.add(sun);
+
+  const fitAndAdd = obj => {
+    if (!modelCache.has(cfg.path)) {
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const scale = 28 / maxDim;
+      obj.scale.setScalar(scale);
+      obj.position.sub(center.multiplyScalar(scale));
+      modelCache.set(cfg.path, obj);
+    }
+    scene.add(obj);
+    statusEl.style.display = 'none';
+  };
+
+  if (modelCache.has(cfg.path)) {
+    fitAndAdd(modelCache.get(cfg.path));
+  } else if (cfg.type === 'fbx') {
+    if (!THREE.FBXLoader) {
+      statusEl.textContent = 'Three.js FBXLoader could not load.';
+      return;
+    }
+    const texLoader = new THREE.TextureLoader();
+    const baseColor = texLoader.load('./textures/1_Base_Color.jpg');
+    const normalMap = texLoader.load('./textures/1_Normal_DirectX.jpg');
+    const roughnessMap = texLoader.load('./textures/1_Roughness.jpg');
+    const aoMap = texLoader.load('./textures/1_Mixed_AO.jpg');
+
+    const loader = new THREE.FBXLoader();
+    loader.load(
+      cfg.path,
+      fbx => {
+        fbx.traverse(child => {
+          if (child.isMesh) {
+            child.material = new THREE.MeshStandardMaterial({
+              map: baseColor,
+              normalMap,
+              roughnessMap,
+              aoMap,
+              roughness: 0.9,
+              metalness: 0.05,
+            });
+          }
+        });
+        fitAndAdd(fbx);
+      },
+      undefined,
+      err => {
+        console.error('FBX load error:', err);
+        statusEl.textContent = `Failed to load ${cfg.path} — make sure Live Server is running.`;
+      }
+    );
+  } else if (cfg.type === 'obj') {
+    if (!THREE.OBJLoader) {
+      statusEl.textContent = 'Three.js OBJLoader could not load.';
+      return;
+    }
+    const tex = cfg.texture ? new THREE.TextureLoader().load(cfg.texture) : null;
+    const loader = new THREE.OBJLoader();
+    loader.load(
+      cfg.path,
+      obj => {
+        obj.traverse(child => {
+          if (child.isMesh) {
+            child.material = new THREE.MeshStandardMaterial({
+              map: tex || undefined,
+              color: tex ? 0xffffff : 0xb87654,
+              roughness: 0.9,
+              metalness: 0.05,
+            });
+          }
+        });
+        fitAndAdd(obj);
+      },
+      xhr => {
+        if (xhr.total) {
+          const pct = Math.round((xhr.loaded / xhr.total) * 100);
+          statusEl.textContent = `Loading ${cfg.path}… ${pct}% (${(xhr.loaded / 1048576).toFixed(1)} MB / ${(xhr.total / 1048576).toFixed(1)} MB)`;
+        } else {
+          statusEl.textContent = `Loading ${cfg.path}… ${(xhr.loaded / 1048576).toFixed(1)} MB`;
+        }
+      },
+      err => {
+        console.error('OBJ load error:', err);
+        statusEl.textContent = `Failed to load ${cfg.path} — make sure Live Server is running.`;
+      }
+    );
+  } else {
+    if (!THREE.GLTFLoader) {
+      statusEl.textContent = 'Three.js GLTFLoader could not load.';
+      return;
+    }
+    const loader = new THREE.GLTFLoader();
+    loader.load(
+      cfg.path,
+      gltf => fitAndAdd(gltf.scene),
+      undefined,
+      err => {
+        console.error('GLB load error:', err);
+        statusEl.textContent = `Failed to load ${cfg.path} — make sure Live Server is running.`;
+      }
+    );
+  }
+
+  const onResize = () => {
+    const nw = container.clientWidth;
+    const nh = container.clientHeight;
+    if (!nw || !nh) return;
+    camera.aspect = nw / nh;
+    camera.updateProjectionMatrix();
+    renderer.setSize(nw, nh);
+  };
+  const ro = new ResizeObserver(onResize);
+  ro.observe(container);
+
+  let active = true;
+  let raf;
+  const animate = () => {
+    if (!active) return;
+    raf = requestAnimationFrame(animate);
+    controls?.update();
+    renderer.render(scene, camera);
+  };
+  animate();
+
+  modelCleanup = () => {
+    active = false;
+    cancelAnimationFrame(raf);
+    ro.disconnect();
+    controls?.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+    modelCleanup = () => {};
+  };
+}
+
+function initMap(root, onPick) {
+  const element = root.querySelector('#mars-map');
+  if (!window.L) {
+    element.innerHTML = '<div class="map-load-error">Leaflet could not load. Check the connection to unpkg.com and reload.</div>';
+    return;
+  }
+  if (map) map.remove();
+  map = L.map(element, {
+    crs: L.CRS.EPSG4326,
+    minZoom: 1,
+    maxZoom: 8,
+    zoomSnap: 1,
+    worldCopyJump: false,
+    maxBounds: [[-90, -180], [90, 180]],
+    maxBoundsViscosity: 1.0,
+    attributionControl: true,
+  });
+  tileLayers = Object.fromEntries(Object.entries(LAYERS).map(([key, layer]) => [key,
+    L.tileLayer(`${WMTS}/${layer.id}/1.0.0/default/default028mm/{z}/{y}/{x}.jpg`, {
+      tileSize: 256,
+      minZoom: 0,
+      maxZoom: 8,
+      noWrap: true,
+      bounds: [[-90, -180], [90, 180]],
+      attribution: layer.attribution,
+      crossOrigin: true,
+      errorTileUrl: '',
+    }),
+  ]));
+  tileLayers.viking.addTo(map);
+  const lat = Number(state.site.latitude) || 0;
+  const lon = Number(state.site.longitude) || 0;
+  map.setView([lat, toLeafletLon(lon)], 2);
+  selectedMarker = L.circleMarker([lat, toLeafletLon(lon)], {
+    radius: 6, color: '#d6fff0', weight: 2, fillColor: '#65e4b1', fillOpacity: 1,
+  }).addTo(map);
+  map.on('click', event => {
+    const latClicked = Math.max(-90, Math.min(90, event.latlng.lat));
+    const lonClicked = fromLeafletLon(event.latlng.lng);
+    root.querySelector('#site-lat').value = latClicked.toFixed(2);
+    root.querySelector('#site-lon').value = lonClicked.toFixed(2);
+    update('site.latitude', Number(latClicked.toFixed(2)));
+    update('site.longitude', Number(lonClicked.toFixed(2)));
+    const nameEl = root.querySelector('#site-name');
+    if (nameEl) nameEl.value = 'Точка на карте';
+    update('site.name', 'Точка на карте');
+    root.querySelector('#coords-readout').textContent = `${latClicked.toFixed(2)}°, ${lonClicked.toFixed(2)}°E`;
+    setMarker(latClicked, lonClicked);
+    if (onPick) onPick();
+  });
+  requestAnimationFrame(() => map.invalidateSize());
+}
+
+function setMarker(lat, lon) {
+  if (selectedMarker && map) selectedMarker.setLatLng([lat, toLeafletLon(lon)]);
+}
+
+function toLeafletLon(lon) { return ((lon + 180) % 360 + 360) % 360 - 180; }
+function fromLeafletLon(lon) { return ((lon % 360) + 360) % 360; }
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}

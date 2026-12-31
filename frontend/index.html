@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d13">
+  <title>Qyzyl — Workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fflate@0.7.4/umd/index.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#dashboard" aria-label="Qyzyl Dashboard" style="padding:0;margin:-22px 0 14px -28px;display:block"><img src="Футуристичный логотип QYZYL с орбитальной эмблемой.png" alt="QYZYL" style="width:100%;max-width:none;height:auto;display:block;border-radius:0;object-fit:contain"></a>
+      <div class="side-label" data-i18n="WORKSPACE">WORKSPACE</div>
+      <nav id="main-nav" aria-label="Main navigation">
+        <a href="#dashboard" data-route="dashboard"><span class="nav-icon">◫</span><span data-i18n="Dashboard">Dashboard</span></a>
+        <a href="#atlas" data-route="atlas"><span class="nav-icon">◎</span><span data-i18n="Terrain Analysis">Terrain Analysis</span></a>
+        <a href="#ares" data-route="ares"><span class="nav-icon">⌂</span><span data-i18n="Habitat Designer">Habitat Designer</span></a>
+        <a href="#argus" data-route="argus"><span class="nav-icon">⌁</span><span data-i18n="Stress Testing">Stress Testing</span></a>
+        <a href="#optimization" data-route="optimization"><span class="nav-icon">✳</span><span data-i18n="AI Optimization">AI Optimization</span></a>
+        <a href="#resources" data-route="resources"><span class="nav-icon">▤</span><span data-i18n="Resource Management">Resource Management</span></a>
+        <a href="#reports" data-route="reports"><span class="nav-icon">▧</span><span data-i18n="Reports">Reports</span></a>
+      </nav>
+      <div class="sidebar-bottom"><button id="save-project" class="button button-quiet full" data-i18n="Save project">Save project</button></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><div><h1 id="page-title">Mission overview</h1></div><div class="top-actions"><label class="language-label" for="language-selector" data-i18n="LANGUAGE">LANGUAGE</label><select id="language-selector" aria-label="Language"><option value="ru">RU</option><option value="kk">ҚАЗ</option><option value="en">EN</option></select></div></header>
+      <div id="view" class="view" aria-live="polite"></div>
+    </main>
+    <div id="toast" class="toast" role="status"></div>
+  </div>
+</body>
+</html>
