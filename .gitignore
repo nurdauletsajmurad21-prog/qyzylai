@@ -5,6 +5,10 @@ desktop.ini
 *.log
 .vscode/
 .env
+backend/.env
+__pycache__/
+*.pyc
+frontend-v2/dist/
 
 frontend/source/gale/model.obj
 *.zip

@@ -1,5 +1,12 @@
 import { state, update, subscribe } from './state.js';
 import { simulate, assumptions } from './models.js';
+import { readSavedBase, writeSavedBase, hydrateWindowFromSavedBase } from './base-store.js';
+import {
+  createCoreModule3D,
+  createExtraModule3D,
+  createOrthogonalLink3D,
+  CORE_RING_COLORS
+} from './mars-models-3d.js';
 
 let chart;
 let lineChart;
@@ -32,28 +39,11 @@ const SCENARIOS = [
 const SC_NAME = Object.fromEntries(SCENARIOS.map(([id, n]) => [id, n]));
 
 function loadSavedBase() {
-  try {
-    const raw = localStorage.getItem('aresplan_saved_base');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && (parsed.pos || parsed.extras || parsed.links)) return parsed;
-    }
-  } catch (_) {}
-  if (window.__aresPos && Object.keys(window.__aresPos).length) {
-    return {
-      modules: state.habitat?.modules || {},
-      extras: window.__aresExtras || [],
-      links: window.__aresLinks || [],
-      pos: window.__aresPos || {}
-    };
-  }
-  return null;
+  return readSavedBase();
 }
 
 function saveBase(base) {
-  try {
-    localStorage.setItem('aresplan_saved_base', JSON.stringify(base));
-  } catch (_) {}
+  return writeSavedBase(base);
 }
 
 function computeSimulation() {
@@ -89,7 +79,7 @@ function computeSimulation() {
   result.generationKW = +((solarOut + kiloOut) > 0 ? (result.generationKW * powerFactor + solarOut + kiloOut) : (result.generationKW * powerFactor)).toFixed(1);
 
   const nonCritLoad = count('workshop') * 1.5 + count('gym') * 0.8 + count('charger') * 1.0 + count('telescope') * 0.5 + (state.habitat.modules?.research || 0) * 1.2;
-  const critLoad = greenCount * 1.8 + sanCount * 1.2 + count('sabatier') * 2.5 + count('regolith') * 2.0 + (isTemp ? 4.5 * k : 0);
+  const critLoad = greenCount * 1.8 + sanCount * 1.2 + count('drill') * 3.5 + count('sabatier') * 2.5 + count('regolith') * 2.0 + (isTemp ? 4.5 * k : 0);
   const activeExtraLoad = critLoad + (powerSave ? 0 : nonCritLoad);
 
   result.loadKW = +(result.loadKW + activeExtraLoad - (powerSave ? Math.min(result.loadKW * 0.25, 2.5) : 0)).toFixed(1);
@@ -116,7 +106,7 @@ function computeSimulation() {
     Number(base?.modules?.living || state.habitat?.modules?.living || 0)
   );
   const livingCap = livingCount * 6;
-  const shelterCap = shelterCount * 8;
+  const shelterCap = shelterCount * 6;
   const sanCap = sanCount * 10;
   const greenCap = greenCount * 8;
 
@@ -248,6 +238,7 @@ function computeSimulation() {
 export function buildStressScene(container, scenario, intensity) {
   stressCleanup();
   stressCleanup = () => {};
+  hydrateWindowFromSavedBase(update);
   if (!container) return;
   const T = window.THREE;
   if (!T) {
@@ -425,251 +416,65 @@ export function buildStressScene(container, scenario, intensity) {
   const dustPoints = new T.Points(dustGeo, dustMat);
   scene.add(dustPoints);
 
-  const colorMap = {
-    living: 0xe6e0d4, research: 0x43b991, storage: 0x6cb6cf,
-    solar_field: 0x0ea5e9, kilopower: 0xf59e0b, battery: 0xeab308,
-    radiator: 0x94a3b8, greenhouse: 0x22c55e, regolith: 0xd97706,
-    sabatier: 0xf97316, drill: 0x64748b, garage: 0x475569,
-    charger: 0x38bdf8, droneport: 0xa855f7, junction: 0x7d8991,
-    shelter: 0xef4444, workshop: 0xfb923c, gym: 0x2dd4bf,
-    sanitation: 0x06b6d4, weather: 0xcbd5e1, blast_wall: 0x78716c,
-    telescope: 0xe2e8f0
-  };
-
   const posMap = base?.pos || {};
   const powerMeshes = [];
-  const warningMeshes = [];
-
-  const addDome = (x, z, ry, col, radius = 1.9) => {
-    const g = new T.Group();
-    const darkMat = new T.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.65, metalness: 0.35 });
-    const hullMat = new T.MeshStandardMaterial({ color: col, roughness: 0.36, metalness: 0.18 });
-    const ribMat = new T.MeshStandardMaterial({ color: 0x262c34, roughness: 0.5, metalness: 0.5 });
-    const winMat = new T.MeshStandardMaterial({ color: 0xffe4b5, emissive: 0xffa64d, emissiveIntensity: 0.85, roughness: 0.15 });
-
-    // Layered base plinth
-    const plinth = new T.Mesh(new T.CylinderGeometry(radius + 0.32, radius + 0.48, 0.38, 28), darkMat);
-    plinth.position.y = 0.04;
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
-    g.add(plinth);
-
-    const collar = new T.Mesh(new T.CylinderGeometry(radius + 0.06, radius + 0.14, 0.22, 28), new T.MeshStandardMaterial({ color: 0xd8c8b4, roughness: 0.55, metalness: 0.2 }));
-    collar.position.y = 0.26;
-    collar.castShadow = true;
-    g.add(collar);
-
-    // Main pressurized dome
-    const dome = new T.Mesh(new T.SphereGeometry(radius, 28, 18, 0, Math.PI * 2, 0, Math.PI / 2), hullMat);
-    dome.position.y = 0.34;
-    dome.castShadow = true;
-    dome.receiveShadow = true;
-    g.add(dome);
-
-    // 6 structural meridian ribs
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2;
-      const rib = new T.Mesh(new T.TorusGeometry(radius + 0.02, 0.045, 6, 20, Math.PI), ribMat);
-      rib.position.y = 0.34;
-      rib.rotation.y = ang;
-      g.add(rib);
-    }
-
-    // 6 glowing porthole windows around the lower ring
-    for (let i = 0; i < 6; i++) {
-      const ang = ((i + 0.5) / 6) * Math.PI * 2;
-      const wx = Math.cos(ang) * (radius - 0.05);
-      const wz = Math.sin(ang) * (radius - 0.05);
-      const frame = new T.Mesh(new T.CylinderGeometry(0.24, 0.24, 0.14, 14), ribMat);
-      frame.position.set(wx, 0.72, wz);
-      frame.lookAt(wx * 2, 0.72, wz * 2);
-      frame.rotateX(Math.PI / 2);
-      g.add(frame);
-
-      const glass = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.16, 14), winMat);
-      glass.position.set(wx, 0.72, wz);
-      glass.lookAt(wx * 2, 0.72, wz * 2);
-      glass.rotateX(Math.PI / 2);
-      g.add(glass);
-    }
-
-    // Top hatch & antenna beacon
-    const cap = new T.Mesh(new T.CylinderGeometry(0.42, 0.5, 0.16, 16), ribMat);
-    cap.position.y = radius + 0.3;
-    g.add(cap);
-    const mast = new T.Mesh(new T.CylinderGeometry(0.03, 0.04, 0.85, 8), ribMat);
-    mast.position.y = radius + 0.75;
-    g.add(mast);
-    const beacon = new T.Mesh(new T.SphereGeometry(0.07, 10, 10), new T.MeshStandardMaterial({ color: 0xff5a4f, emissive: 0xff3b30, emissiveIntensity: 1.1 }));
-    beacon.position.y = radius + 1.2;
-    g.add(beacon);
-
-    g.position.set(x, 0, z);
-    g.rotation.y = ry || 0;
-    scene.add(g);
-    warningMeshes.push(dome);
-  };
-
-  const addExtra = (type, x, z, ry) => {
-    const g = new T.Group();
-    const col = colorMap[type] || 0x94a3b8;
-    const mat = new T.MeshStandardMaterial({ color: col, roughness: 0.45, metalness: 0.25 });
-    const darkMat = new T.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.3 });
-
-    if (type === 'solar_field') {
-      [-1.05, 1.05].forEach(ox => {
-        const post = new T.Mesh(new T.CylinderGeometry(0.1, 0.14, 0.9, 10), darkMat);
-        post.position.set(ox, 0.3, 0);
-        g.add(post);
-        const p = new T.Mesh(new T.BoxGeometry(1.75, 0.1, 2.2), new T.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.55, roughness: 0.2 }));
-        p.position.set(ox, 0.78, 0);
-        p.rotation.x = 0.28;
-        p.castShadow = true;
-        g.add(p);
-      });
-    } else if (type === 'battery') {
-      const baseM = new T.Mesh(new T.BoxGeometry(3.6, 0.25, 2.2), darkMat);
-      baseM.position.y = -0.02;
-      g.add(baseM);
-      [-1.2, -0.4, 0.4, 1.2].forEach(ox => {
-        const cab = new T.Mesh(new T.BoxGeometry(0.62, 1.45, 1.5), darkMat);
-        cab.position.set(ox, 0.8, 0);
-        cab.castShadow = true;
-        g.add(cab);
-        const bar = new T.Mesh(new T.BoxGeometry(0.42, 0.12, 0.08), new T.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 1.1 }));
-        bar.position.set(ox, 1.22, 0.76);
-        g.add(bar);
-        powerMeshes.push(bar.material);
-      });
-    } else if (type === 'garage') {
-      const floor = new T.Mesh(new T.BoxGeometry(3.4, 0.18, 3.6), darkMat);
-      floor.position.y = -0.05;
-      g.add(floor);
-      const arch = new T.Mesh(new T.CylinderGeometry(1.55, 1.55, 3.2, 20, 1, false, 0, Math.PI), new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.35 }));
-      arch.rotation.z = Math.PI / 2;
-      arch.rotation.y = Math.PI / 2;
-      arch.position.y = 0.1;
-      arch.castShadow = true;
-      g.add(arch);
-      const door = new T.Mesh(new T.BoxGeometry(2.1, 1.15, 0.14), new T.MeshStandardMaterial({ color: 0x090d16 }));
-      door.position.set(0, 0.55, 1.55);
-      g.add(door);
-      const strip = new T.Mesh(new T.BoxGeometry(1.9, 0.1, 0.18), new T.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.9 }));
-      strip.position.set(0, 1.22, 1.58);
-      g.add(strip);
-    } else if (type === 'drill') {
-      const pad = new T.Mesh(new T.CylinderGeometry(1.6, 1.8, 0.22, 6), darkMat);
-      pad.position.y = -0.04;
-      g.add(pad);
-      [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3].forEach(ang => {
-        const leg = new T.Mesh(new T.CylinderGeometry(0.08, 0.12, 2.9, 8), mat);
-        leg.position.set(Math.cos(ang) * 0.55, 1.35, Math.sin(ang) * 0.55);
-        leg.lookAt(0, 2.9, 0);
-        leg.rotateX(Math.PI / 2);
-        leg.castShadow = true;
-        g.add(leg);
-      });
-      const bit = new T.Mesh(new T.CylinderGeometry(0.14, 0.04, 2.7, 10), new T.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.5, roughness: 0.3 }));
-      bit.position.y = 1.25;
-      g.add(bit);
-    } else if (type === 'sanitation') {
-      const baseM = new T.Mesh(new T.BoxGeometry(3.0, 0.2, 2.0), darkMat);
-      baseM.position.y = -0.04;
-      g.add(baseM);
-      [-0.7, 0.7].forEach(ox => {
-        const tank = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, 1.8, 18), new T.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.35, roughness: 0.25 }));
-        tank.position.set(ox, 0.9, 0);
-        tank.castShadow = true;
-        g.add(tank);
-      });
-    } else if (type === 'radiator') {
-      const baseM = new T.Mesh(new T.BoxGeometry(3.2, 0.18, 1.0), darkMat);
-      baseM.position.y = -0.04;
-      g.add(baseM);
-      [-1.05, -0.35, 0.35, 1.05].forEach(ox => {
-        const fin = new T.Mesh(new T.BoxGeometry(0.12, 2.1, 1.2), darkMat);
-        fin.position.set(ox, 1.05, 0);
-        fin.castShadow = true;
-        g.add(fin);
-      });
-    } else if (type === 'kilopower') {
-      const baseM = new T.Mesh(new T.CylinderGeometry(1.1, 1.3, 0.25, 16), darkMat);
-      g.add(baseM);
-      const core = new T.Mesh(new T.CylinderGeometry(0.45, 0.5, 1.3, 14), new T.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.6 }));
-      core.position.y = 0.75;
-      g.add(core);
-      const umbrella = new T.Mesh(new T.ConeGeometry(1.6, 0.45, 16), new T.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 }));
-      umbrella.position.y = 1.9;
-      g.add(umbrella);
-    } else if (type === 'blast_wall') {
-      const mesh = new T.Mesh(new T.BoxGeometry(4.5, 1.8, 0.7), mat);
-      mesh.position.y = 0.75;
-      mesh.castShadow = true;
-      g.add(mesh);
-    } else if (type === 'greenhouse' || type === 'gym' || type === 'shelter') {
-      addDome(x, z, ry, col, 1.65);
-      return;
-    } else if (type === 'droneport') {
-      const mesh = new T.Mesh(new T.CylinderGeometry(2.2, 2.3, 0.18, 28), mat);
-      mesh.position.y = 0.0;
-      mesh.castShadow = true;
-      g.add(mesh);
-    } else if (type === 'weather' || type === 'telescope') {
-      const mesh = new T.Mesh(new T.CylinderGeometry(0.45, 0.65, 2.2, 16), mat);
-      mesh.position.y = 1.0;
-      mesh.castShadow = true;
-      g.add(mesh);
-    } else {
-      const mesh = new T.Mesh(new T.BoxGeometry(2.0, 1.3, 1.6), mat);
-      mesh.position.y = 0.55;
-      mesh.castShadow = true;
-      g.add(mesh);
-    }
-    g.position.set(x, 0, z);
-    g.rotation.y = ry || 0;
-    scene.add(g);
-    warningMeshes.push(g);
-  };
+  const statusRings = [];
 
   let countPlaced = 0;
   if (base) {
-    Object.entries(posMap).forEach(([key, p]) => {
-      if (!p) return;
-      if (key.startsWith('living_')) { addDome(p.x, p.z, p.ry, colorMap.living, 2.0); countPlaced++; }
-      else if (key.startsWith('research_')) { addDome(p.x, p.z, p.ry, colorMap.research, 1.85); countPlaced++; }
-      else if (key.startsWith('storage_')) { addDome(p.x, p.z, p.ry, colorMap.storage, 1.75); countPlaced++; }
-    });
-    (base.extras || []).forEach(e => {
-      const p = posMap[e.key] || e;
-      addExtra(e.type, p.x || 0, p.z || 0, p.ry || 0);
+    // Базовые купола в том же порядке (living -> research -> storage), что и в конструкторе
+    const coreEntries = [];
+    for (const type of ['living', 'research', 'storage']) {
+      Object.entries(posMap)
+        .filter(([k]) => k.startsWith(`${type}_`))
+        .sort(([a], [b]) => Number(a.split('_')[1] || 0) - Number(b.split('_')[1] || 0))
+        .forEach(([, p]) => { if (p) coreEntries.push({ type, p }); });
+    }
+    coreEntries.forEach(({ type, p }, idx) => {
+      const { group, statusRingMat } = createCoreModule3D(T, type, {
+        isPrimary: idx === 0,
+        ringColor: CORE_RING_COLORS[type],
+        castShadow: true,
+        powerMaterials: powerMeshes
+      });
+      group.position.set(p.x || 0, 0, p.z || 0);
+      group.rotation.y = p.ry || 0;
+      scene.add(group);
+      statusRings.push({ mat: statusRingMat, baseColor: CORE_RING_COLORS[type] });
       countPlaced++;
     });
 
+    // Все детализированные инженерные модули (extras) 1-в-1 как в конструкторе
+    (base.extras || []).forEach(e => {
+      const p = posMap[e.key] || e;
+      const g = createExtraModule3D(T, e.type, {
+        castShadow: true,
+        powerMaterials: powerMeshes
+      });
+      g.position.set(p.x || 0, 0, p.z || 0);
+      g.rotation.y = p.ry || 0;
+      scene.add(g);
+      countPlaced++;
+    });
+
+    // Ортогональные (90° со скруглениями) коридоры с шлюзами, электрокабели и водопровод
     (base.links || []).forEach(l => {
       const [k1, k2, kind = 'corridor'] = Array.isArray(l) ? l : [l.from, l.to, l.type || 'corridor'];
       const p1 = posMap[k1];
       const p2 = posMap[k2];
       if (!p1 || !p2) return;
-      const a = new T.Vector3(p1.x, kind === 'corridor' ? 0.55 : 0.12, p1.z);
-      const b = new T.Vector3(p2.x, kind === 'corridor' ? 0.55 : 0.12, p2.z);
-      const len = a.distanceTo(b);
-      if (len < 0.05) return;
-      const r = kind === 'corridor' ? 0.42 : 0.09;
-      const lCol = kind === 'power' ? 0xeab308 : kind === 'water' ? 0x06b6d4 : 0x94a3b8;
-      const lMat = new T.MeshStandardMaterial({
-        color: lCol,
-        emissive: kind === 'power' ? 0xca8a04 : kind === 'water' ? 0x0891b2 : 0x000000,
-        emissiveIntensity: kind === 'corridor' ? 0 : 0.65,
-        roughness: 0.4
+      const linkGroup = createOrthogonalLink3D(T, p1, p2, {
+        kind,
+        corridorColor: CORE_RING_COLORS.corridor,
+        castShadow: true,
+        powerMaterials: powerMeshes
       });
-      const seg = new T.Mesh(new T.CylinderGeometry(r, r, len, 12), lMat);
-      seg.position.copy(a).add(b).multiplyScalar(0.5);
-      seg.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-      seg.castShadow = true;
-      scene.add(seg);
-      if (kind === 'power') powerMeshes.push(lMat);
+      scene.add(linkGroup);
     });
   }
+
+  // Сохраняем базовые emissive-значения для корректного сброса при смене сценария
+  const powerBaseEmissive = powerMeshes.map(m => m.emissiveIntensity ?? 0.6);
 
   if (emptyMsg) emptyMsg.style.display = countPlaced === 0 ? 'flex' : 'none';
 
@@ -688,6 +493,8 @@ export function buildStressScene(container, scenario, intensity) {
     dustMat.opacity = 0;
     fxLight.intensity = 0;
     sun.intensity = 2.2;
+    powerMeshes.forEach((m, i) => { m.emissiveIntensity = powerBaseEmissive[i]; });
+    statusRings.forEach(sr => { sr.mat.color.setHex(sr.baseColor); });
     hemi.intensity = 1.8;
     scene.background.setHex(0x0b1116);
     fog.color.setHex(0x0b1116);
@@ -738,6 +545,7 @@ export function buildStressScene(container, scenario, intensity) {
         fxLight.intensity = Math.max(fxLight.intensity, (2 + sk * 5) * (0.6 + 0.4 * pulse));
         fog.color.setHex(0x2b0b14);
         fog.density = Math.max(fog.density, 0.012 + sk * 0.018);
+        statusRings.forEach(sr => { sr.mat.color.setHex(pulse > 0.5 ? 0xff2e55 : sr.baseColor); });
       }
       if (sc === 'temperature') {
         scene.background.setHex(0x081926);
@@ -750,12 +558,14 @@ export function buildStressScene(container, scenario, intensity) {
         const flicker = Math.sin(t * 18) > (0.6 - sk * 0.4) ? 0.1 : 0.75;
         sun.intensity = Math.min(sun.intensity, Math.max(0.25, 1.4 - sk * 1.0));
         hemi.intensity = Math.min(hemi.intensity, Math.max(0.35, 1.3 - sk * 0.85));
-        powerMeshes.forEach(m => { m.emissiveIntensity = flicker * (1 - sk * 0.8); });
+        powerMeshes.forEach((m, i) => { m.emissiveIntensity = powerBaseEmissive[i] * flicker * (1 - sk * 0.75); });
+        statusRings.forEach(sr => { sr.mat.color.setHex(flicker < 0.3 ? 0xef4444 : 0xfacc15); });
       }
       if (sc === 'equipment') {
         const pulse = 0.5 + 0.5 * Math.sin(t * 9);
         fxLight.color.setHex(0xf59e0b);
         fxLight.intensity = Math.max(fxLight.intensity, (1.5 + sk * 3.5) * pulse);
+        statusRings.forEach(sr => { sr.mat.color.setHex(pulse > 0.5 ? 0xf59e0b : sr.baseColor); });
       }
     }
 
@@ -1094,14 +904,14 @@ export function renderStress(root) {
     const cv = root.querySelector('#stress-tl-canvas');
     if (cv && window.Chart && r.timeline) {
       const hrs = r.timeline.hours || [];
-      const hasKiloTl = !!state.habitat?.hasKilopower;
+      const baseExtrasTl = loadSavedBase()?.extras || [];
+      const hasKiloTl = baseExtrasTl.some(e => e.type === 'kilopower') || !!state.habitat?.hasKilopower;
       const genSeriesTl = hrs.map((_, i) => {
         const wave = Math.sin((i / Math.max(1, hrs.length - 1)) * Math.PI);
         const factor = state.stress?.scenario === 'dust' ? (0.45 + 0.55 * (1 - wave * (state.stress.intensity || 0.6))) : 1;
         return Number((r.generationKW * factor + (hasKiloTl ? 2.5 : 0)).toFixed(3));
       });
-      const shieldBonusTl = state.habitat?.hasShelter ? 0.55 : 1.0;
-      const totalRadTl = Math.max(0.05, Number(r.radiationDoseMilliSv || 0.2) * shieldBonusTl);
+      const totalRadTl = Math.max(0.05, Number(r.radiationDoseMilliSv || 0.2));
       const radSeriesTl = hrs.map((_, i) => Number(((totalRadTl * (i + 1)) / Math.max(1, hrs.length)).toFixed(3)));
 
       tlPanelChart = new Chart(cv, {
@@ -1376,9 +1186,7 @@ function showResults(node, r, onRerun, card3d) {
       }
 
       saveBase(base);
-      window.__aresPos = base.pos;
-      window.__aresExtras = base.extras;
-      window.__aresLinks = base.links;
+      hydrateWindowFromSavedBase(update);
       if (card3d) buildStressScene(card3d, state.stress.scenario, state.stress.intensity);
       if (onRerun) onRerun();
     };
@@ -1386,7 +1194,8 @@ function showResults(node, r, onRerun, card3d) {
 
   if (window.Chart) {
     const netKW = Number((r.generationKW - r.loadKW).toFixed(1));
-    const hasKilo = !!state.habitat?.hasKilopower;
+    const freshBase = loadSavedBase();
+    const hasKilo = (freshBase?.extras || []).some(e => e.type === 'kilopower') || !!state.habitat?.hasKilopower;
     const siteName = state.site?.name || 'выбранный участок';
     const scName = SC_NAME[state.stress?.scenario] || state.stress?.scenario || 'сценарий';
 
@@ -1608,9 +1417,8 @@ function showResults(node, r, onRerun, card3d) {
         });
       }
 
-      // 2. Накопленная доза радиации (мЗв) и безопасный порог 2.0 мЗв
-      const shieldBonus = state.habitat?.hasShelter ? 0.55 : 1.0;
-      const totalRad = Math.max(0.05, Number(r.radiationDoseMilliSv || 0.2) * shieldBonus);
+      // 2. Накопленная доза радиации (мЗв) и безопасный порог 2.0 мЗв (убежище уже учтено в r.radiationDoseMilliSv)
+      const totalRad = Math.max(0.05, Number(r.radiationDoseMilliSv || 0.2));
       const radSeries = hrs.map((_, i) => Number(((totalRad * (i + 1)) / Math.max(1, hrs.length)).toFixed(3)));
       const radLimit = hrs.map(() => 2.0);
       const radEl = node.querySelector('#stress-rad-chart');
@@ -1689,12 +1497,19 @@ function showResults(node, r, onRerun, card3d) {
         });
       }
 
-      // 3. Запас ресурсов (дни автономности экипажа)
+      // 3. Запас ресурсов (дни автономности экипажа с учётом ISRU, оранжереи и санитарного блока)
+      const baseExtrasRes = loadSavedBase()?.extras || [];
       const crewN = Math.max(1, Number(state.habitat?.crew || state.resources?.crew || 6));
-      const ghBonus = state.habitat?.hasGreenhouse ? 1.45 : 1.0;
-      const waterDays = Math.round((crewN * 25 * 45) / (crewN * 25));
-      const o2Days = Math.round(52 * ghBonus);
-      const foodDays = Math.round(38 * ghBonus);
+      const hasGh = baseExtrasRes.some(e => e.type === 'greenhouse') || !!state.habitat?.hasGreenhouse;
+      const hasDrillRes = baseExtrasRes.some(e => e.type === 'drill') || !!state.habitat?.hasDrill;
+      const hasSanRes = baseExtrasRes.some(e => e.type === 'sanitation');
+      const crewScale = Math.max(0.45, Math.min(1.6, 12 / crewN));
+      const waterBonus = (hasSanRes ? 1.5 : 1.0) * (hasDrillRes ? 1.7 : 1.0);
+      const ghBonus = hasGh ? 1.45 : 1.0;
+      const o2Bonus = ghBonus * (hasDrillRes ? 1.25 : 1.0);
+      const waterDays = Math.round(30 * crewScale * waterBonus);
+      const o2Days = Math.round(40 * crewScale * o2Bonus);
+      const foodDays = Math.round(35 * crewScale * ghBonus);
       const resEl = node.querySelector('#stress-res-chart');
       if (resEl) {
         new Chart(resEl, {

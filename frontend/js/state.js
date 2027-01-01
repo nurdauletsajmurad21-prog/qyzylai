@@ -1,5 +1,5 @@
 const defaults = {
-  project: { id: 'ARES-01', name: 'ARES-01', updatedAt: null },
+  project: { id: 'QYZYL-01', name: 'QYZYL-01', updatedAt: null },
   site: { latitude: 18.65, longitude: 77.45, name: 'Jezero Crater', elevationM: null, source: 'Illustrative coordinates; no local DEM loaded', layer: 'Elevation', sites: [] },
   habitat: { crew: 12, panels: 0, shieldingM: 1.6, batteryKWh: 120, modules: { living: 0, research: 0, storage: 0, corridor: 0 }, selected: null },
   stress: { scenario: 'dust', intensity: 0.65, durationH: 18 },

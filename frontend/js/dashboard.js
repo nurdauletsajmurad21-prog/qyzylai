@@ -1,9 +1,14 @@
-import { state } from './state.js';
+import { state, update } from './state.js';
 import { assumptions, optimize, resourcesFor } from './models.js';
 import { renderHabitat, disposeHabitat } from './habitat.js';
+import { readSavedBase, hydrateWindowFromSavedBase } from './base-store.js';
 
 let dashChart = null;
 let dashCleanup = null;
+
+export function disposeDashboard() {
+  disposeDashboardScene();
+}
 
 function disposeDashboardScene() {
   if (dashChart) {
@@ -17,11 +22,7 @@ function disposeDashboardScene() {
 }
 
 function getSavedBase() {
-  try {
-    return JSON.parse(localStorage.getItem('aresplan_saved_base') || 'null');
-  } catch {
-    return null;
-  }
+  return hydrateWindowFromSavedBase(update);
 }
 
 function calcStatus(val, warnThreshold, critThreshold, higherIsBetter = true) {
@@ -47,211 +48,15 @@ function renderBadge(status) {
   return `<span class="mc-status-badge is-${status}">${STATUS_LABEL[status] || 'Unknown'}</span>`;
 }
 
-function extractModulesFromSavedBase(savedBase) {
-  if (!savedBase) return [];
-  if (Array.isArray(savedBase.modules)) return savedBase.modules;
-  const list = [];
-  const pos = savedBase.pos || {};
-  const counts = savedBase.modules && typeof savedBase.modules === 'object' ? savedBase.modules : {};
-  const pushTyped = (type, count) => {
-    for (let i = 0; i < (Number(count) || 0); i++) {
-      const key = `${type}-${i}`;
-      const p = pos[key] || pos[`${type}_${i}`] || pos[type] || null;
-      list.push({
-        type,
-        label: `${type.toUpperCase()} #${i + 1}`,
-        x: p?.x,
-        y: p?.y,
-        z: p?.z,
-        rotY: p?.rotY
-      });
-    }
-  };
-  Object.entries(counts).forEach(([type, count]) => pushTyped(type, count));
-  if (Array.isArray(savedBase.extras)) {
-    savedBase.extras.forEach((ex, i) => {
-      const type = String(ex?.type || ex?.kind || ex || 'extra').toLowerCase();
-      const key = ex?.id || `${type}-${i}`;
-      const p = pos[key] || ex?.pos || ex || {};
-      list.push({
-        type,
-        label: ex?.label || ex?.name || `${type.toUpperCase()} #${i + 1}`,
-        x: p?.x,
-        y: p?.y,
-        z: p?.z,
-        rotY: p?.rotY
-      });
-    });
-  } else if (savedBase.extras && typeof savedBase.extras === 'object') {
-    Object.entries(savedBase.extras).forEach(([type, count]) => pushTyped(type, count));
-  }
-  return list;
-}
-
-function mount3DBaseOverview(host, infoEl, savedBase) {
-  if (!window.THREE) {
-    host.innerHTML = `<div class="mc-3d-empty">Three.js не загружен.</div>`;
-    return () => {};
-  }
-
-  const modules = extractModulesFromSavedBase(savedBase);
-  if (!modules.length) {
-    host.innerHTML = `
-      <div class="mc-3d-empty">
-        <div>Сохранённая база пока не создана.</div>
-        <button type="button" class="button" id="mc-empty-go-ares">Открыть Habitat Designer</button>
-      </div>`;
-    const btn = host.querySelector('#mc-empty-go-ares');
-    if (btn) btn.onclick = () => { location.hash = 'ares'; };
-    return () => {};
-  }
-
-  const width = host.clientWidth || 520;
-  const height = host.clientHeight || 290;
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#0c0a0a');
-  scene.fog = new THREE.FogExp2('#0c0a0a', 0.018);
-
-  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 300);
-  camera.position.set(18, 14, 18);
-
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-  renderer.setSize(width, height);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  host.innerHTML = '';
-  host.appendChild(renderer.domElement);
-
-  const controls = window.OrbitControls ? new THREE.OrbitControls(camera, renderer.domElement) : null;
-  if (controls) {
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI / 2.08;
-    controls.minDistance = 6;
-    controls.maxDistance = 60;
-  }
-
-  scene.add(new THREE.AmbientLight('#ffe8dc', 0.65));
-  const dirLight = new THREE.DirectionalLight('#ffb088', 1.25);
-  dirLight.position.set(20, 32, 16);
-  scene.add(dirLight);
-  const rimLight = new THREE.DirectionalLight('#7ec8e3', 0.35);
-  rimLight.position.set(-18, 10, -14);
-  scene.add(rimLight);
-
-  const grid = new THREE.GridHelper(60, 30, '#4a281d', '#1f1817');
-  scene.add(grid);
-
-  const pickables = [];
-  const palette = {
-    living: '#e8e2de',
-    research: '#7dd3fc',
-    storage: '#fbbf24',
-    corridor: '#94a3b8',
-    solar: '#38bdf8',
-    greenhouse: '#4ade80',
-    reactor: '#FF682D'
-  };
-
-  modules.forEach((m, idx) => {
-    const type = String(m.type || m.kind || 'living').toLowerCase();
-    const color = palette[type] || '#cbd5e1';
-    const x = Number(m.x ?? (idx % 4 - 1.5) * 4.5);
-    const z = Number(m.z ?? (Math.floor(idx / 4) - 1) * 4.5);
-    const y = Number(m.y ?? 0);
-
-    let geom;
-    if (type.includes('solar')) {
-      geom = new THREE.BoxGeometry(2.6, 0.16, 1.6);
-    } else if (type.includes('living') || type.includes('dome') || type.includes('green')) {
-      geom = new THREE.SphereGeometry(1.4, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-    } else if (type.includes('corridor')) {
-      geom = new THREE.CylinderGeometry(0.45, 0.45, 2.8, 12);
-      geom.rotateZ(Math.PI / 2);
-    } else {
-      geom = new THREE.CylinderGeometry(1.1, 1.25, 1.6, 16);
-    }
-
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.25 });
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.position.set(x, y + (type.includes('solar') ? 0.4 : 0.8), z);
-    if (m.rotY !== undefined) mesh.rotation.y = Number(m.rotY) || 0;
-    mesh.userData = {
-      name: m.label || m.name || type.toUpperCase(),
-      type,
-      x: x.toFixed(1),
-      z: z.toFixed(1)
-    };
-    scene.add(mesh);
-    pickables.push(mesh);
-  });
-
-  if (pickables.length) {
-    const box = new THREE.Box3();
-    pickables.forEach(obj => box.expandByObject(obj));
-    const center = new THREE.Vector3();
-    const size = new THREE.Vector3();
-    box.getCenter(center);
-    box.getSize(size);
-    const maxDim = Math.max(size.x, size.y, size.z, 8);
-    const dist = maxDim * 1.45;
-    camera.position.set(center.x + dist * 0.78, center.y + dist * 0.62, center.z + dist * 0.78);
-    if (controls) {
-      controls.target.copy(center);
-      controls.update();
-    } else {
-      camera.lookAt(center);
-    }
-  }
-
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  const onClick = (e) => {
-    const rect = renderer.domElement.getBoundingClientRect();
-    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(pickables, false);
-    if (hits.length && infoEl) {
-      const d = hits[0].object.userData;
-      infoEl.style.display = 'block';
-      infoEl.textContent = `${d.name} · тип: ${d.type} · позиция: (${d.x}, ${d.z}) м`;
-    }
-  };
-  renderer.domElement.addEventListener('click', onClick);
-
-  let rafId = 0;
-  const animate = () => {
-    rafId = requestAnimationFrame(animate);
-    if (controls) controls.update();
-    renderer.render(scene, camera);
-  };
-  animate();
-
-  const onResize = () => {
-    const w = host.clientWidth || 520;
-    const h = host.clientHeight || 290;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
-  };
-  window.addEventListener('resize', onResize);
-
-  return () => {
-    cancelAnimationFrame(rafId);
-    window.removeEventListener('resize', onResize);
-    renderer.domElement.removeEventListener('click', onClick);
-    if (controls) controls.dispose();
-    renderer.dispose();
-  };
-}
-
-function mountEnergyChart(canvas) {
+function mountEnergyChart(canvas, ctx) {
   if (!window.Chart || !canvas) return;
   const a = assumptions.energy;
-  const panels = Number(state.habitat.panels) || 0;
-  const crew = Number(state.habitat.crew) || 0;
-  const batteryCap = Math.max(1, Number(state.habitat.batteryKWh) || 120);
-  const loadKW = Number((crew * a.crewKW + a.baseKW).toFixed(1));
+  const solarFieldCount = ctx?.solarFieldCount || 0;
+  const kiloCount = ctx?.kiloCount || 0;
+  const panels = ctx?.panels || 0;
+  const batteryCap = Math.max(1, ctx?.batteryCap || 120);
+  const loadKW = Number((ctx?.loadKW || 0).toFixed(1));
+  const use3dPower = solarFieldCount > 0 || kiloCount > 0;
 
   const labels = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
   const production = [];
@@ -261,7 +66,9 @@ function mountEnergyChart(canvas) {
 
   for (let h = 0; h < 24; h++) {
     const daylight = Math.max(0, Math.sin(((h - 6) / 12) * Math.PI));
-    const gen = Number((panels * a.perPanelKW * daylight).toFixed(1));
+    const solarKW = use3dPower ? solarFieldCount * 12 * daylight : panels * a.perPanelKW * daylight;
+    const reactorKW = kiloCount * 10;
+    const gen = Number((solarKW + reactorKW).toFixed(1));
     const net = gen - loadKW;
     soc = Math.max(0, Math.min(100, soc + (net / batteryCap) * 100));
     production.push(gen);
@@ -381,26 +188,43 @@ export function renderDashboard(root) {
   disposeDashboardScene();
 
   const savedBase = getSavedBase();
+  const extras = Array.isArray(savedBase?.extras) ? savedBase.extras : [];
+  const countExtra = (t) => extras.filter(ex => String(ex?.type || '').toLowerCase() === t).length;
   const r = resourcesFor(state.resources);
   const res = state.results;
   const crew = Number(state.habitat.crew) || 0;
   const panels = Number(state.habitat.panels) || 0;
   const shieldingM = Number(state.habitat.shieldingM) || 0;
-  const livingMods = Number(state.habitat.modules?.living) || 0;
+  const livingMods = Math.max(
+    Number(savedBase?.modules?.living) || 0,
+    Number(state.habitat.modules?.living) || 0
+  );
   const crewCap = livingMods > 0 ? livingMods * 6 : null;
   const crewPct = crewCap ? Math.min(100, Math.round((crew / crewCap) * 100)) : Math.min(100, Math.round((crew / 40) * 100));
 
-  const hasDrill = Array.isArray(savedBase?.extras) && savedBase.extras.some(ex => String(ex?.type || '').toLowerCase() === 'drill');
-  const genKW = panels * assumptions.energy.perPanelKW;
-  const loadKW = crew * assumptions.energy.crewKW + assumptions.energy.baseKW + (hasDrill ? 3.5 : 0);
+  const solarFieldCount = countExtra('solar_field');
+  const kiloCount = countExtra('kilopower');
+  const batteryCount = countExtra('battery');
+  const drillCount = countExtra('drill');
+  const greenCount = countExtra('greenhouse');
+  const sanCount = countExtra('sanitation');
+  const workshopCount = countExtra('workshop');
+  const hasDrill = drillCount > 0;
+
+  const use3dPower = solarFieldCount > 0 || kiloCount > 0;
+  const genKW = use3dPower
+    ? (solarFieldCount * 12 + kiloCount * 10)
+    : (panels * assumptions.energy.perPanelKW);
+  const loadKW = (livingMods > 0 || extras.length > 0)
+    ? (crew * 0.95 + livingMods * 2.2 + greenCount * 1.8 + sanCount * 1.2 + drillCount * 3.5 + workshopCount * 1.5)
+    : (crew * assumptions.energy.crewKW + assumptions.energy.baseKW + (hasDrill ? 3.5 : 0));
+  const batteryCap = batteryCount > 0 ? (120 + batteryCount * 100) : Math.max(120, Number(state.habitat.batteryKWh) || 120);
   const energyMargin = genKW - loadKW;
   const energyPct = Math.max(0, Math.min(100, Math.round((genKW / Math.max(1, loadKW)) * 100)));
   const energyStatus = energyMargin >= 0 ? 'normal' : energyMargin > -10 ? 'warning' : 'critical';
 
   const SHELTER_CAPACITY = 6;
-  const shelterCount = Array.isArray(savedBase?.extras)
-    ? savedBase.extras.filter(ex => String(ex?.type || '').toLowerCase() === 'shelter').length
-    : 0;
+  const shelterCount = countExtra('shelter');
   const shelterCap = shelterCount * SHELTER_CAPACITY;
   const radStatus = crew === 0 ? 'normal' : (shelterCap >= crew ? 'normal' : shelterCap > 0 ? 'warning' : 'critical');
   const radPct = crew === 0 ? 100 : Math.min(100, Math.round((shelterCap / crew) * 100));
@@ -408,9 +232,9 @@ export function renderDashboard(root) {
   const commStatus = livingMods > 0
     ? (energyStatus === 'critical' ? 'warning' : 'normal')
     : 'critical';
-  const waterRecStatus = (livingMods > 0 || hasDrill)
+  const waterRecStatus = (sanCount > 0 || hasDrill || greenCount > 0)
     ? (energyStatus === 'critical' ? 'warning' : 'normal')
-    : 'warning';
+    : (livingMods > 0 ? 'warning' : 'critical');
   const thermalStatus = res?.scenario === 'temperature'
     ? (res.thermalDeltaC > 20 ? 'warning' : 'normal')
     : (energyStatus === 'critical' ? 'critical' : (shieldingM >= 1.5 ? 'normal' : 'warning'));
@@ -426,9 +250,20 @@ export function renderDashboard(root) {
 
   const hasCrit = systems.some(s => s.status === 'critical');
   const hasWarn = systems.some(s => s.status === 'warning');
+  const hasUnknown = systems.some(s => s.status === 'unknown');
   const overallStatus = hasCrit ? 'critical' : hasWarn ? 'warning' : 'normal';
   const normalCount = systems.filter(s => s.status === 'normal').length;
   const healthPct = Math.round((normalCount / systems.length) * 100);
+  const healthNote = hasCrit
+    ? 'Есть критические узлы — проверьте питание и защиту'
+    : hasWarn
+      ? 'Требуется внимание к отдельным подсистемам'
+      : hasUnknown
+        ? 'Часть подсистем без датчиков (Unknown)'
+        : 'Все подсистемы работают штатно';
+  const powerNote = use3dPower
+    ? `${solarFieldCount} солн. · ${kiloCount} реакт. · нагрузка ${loadKW.toFixed(1)} кВт`
+    : `${panels} панелей · нагрузка ${loadKW.toFixed(1)} кВт`;
 
   const opt = optimize(state.habitat, 'balanced');
   const rec = opt?.selected || null;
@@ -440,9 +275,15 @@ export function renderDashboard(root) {
 
   const activity = [];
   if (state.project.updatedAt) activity.push({ text: 'Изменение параметров конфигурации базы', time: state.project.updatedAt.slice(0, 16).replace('T', ' ') });
-  if (res) activity.push({ text: `Запуск стресс-теста: ${res.scenario.toUpperCase()} (${res.durationH} ч)`, time: 'Последний расчёт' });
-  if (state.optimization.result?.selected) activity.push({ text: `Результат оптимизации: ${state.optimization.result.selected.panels} панелей · ${state.optimization.result.selected.shieldingM.toFixed(1)} м защиты`, time: 'Сохранено' });
-  if (savedBase?.modules?.length) activity.push({ text: `Конфигурация 3D-базы: ${savedBase.modules.length} объектов`, time: 'В браузере' });
+  if (res) activity.push({ text: `Запуск стресс-теста: ${res.scLabel || res.scenario.toUpperCase()} (${res.durationH} ч)`, time: 'Последний расчёт' });
+  if (state.optimization.result?.best_modules) {
+    const ev = state.optimization.result.evaluation;
+    activity.push({ text: `Генетическая оптимизация: выживаемость ${ev?.survivalScore ?? '—'}% · масса ${ev?.massTonnes ?? '—'} т`, time: 'Сохранено' });
+  } else if (state.optimization.result?.selected) {
+    activity.push({ text: `Результат оптимизации: ${state.optimization.result.selected.panels} панелей · ${state.optimization.result.selected.shieldingM.toFixed(1)} м защиты`, time: 'Сохранено' });
+  }
+  const savedTotalCount = Object.values(savedBase?.modules || {}).reduce((s, v) => s + (Number(v) || 0), 0) + (Array.isArray(savedBase?.extras) ? savedBase.extras.length : 0);
+  if (savedTotalCount > 0) activity.push({ text: `Конфигурация 3D-базы: ${savedTotalCount} объектов`, time: 'В браузере' });
 
   root.innerHTML = `
     <div class="mc-header">
@@ -467,7 +308,7 @@ export function renderDashboard(root) {
         <div class="mc-kpi-top"><span class="mc-kpi-label">Energy Status</span>${renderBadge(energyStatus)}</div>
         <div class="mc-kpi-value">${energyMargin >= 0 ? '+' : ''}${energyMargin.toFixed(1)}<span class="mc-kpi-unit">кВт</span></div>
         <div class="mc-bar"><span class="is-${energyStatus}" style="width:${energyPct}%"></span></div>
-        <div class="mc-kpi-note">${panels} панелей · нагрузка ${loadKW.toFixed(1)} кВт</div>
+        <div class="mc-kpi-note">${powerNote}</div>
       </div>
 
       <div class="mc-kpi-card">
@@ -495,7 +336,7 @@ export function renderDashboard(root) {
         <div class="mc-kpi-top"><span class="mc-kpi-label">System Health</span>${renderBadge(overallStatus)}</div>
         <div class="mc-kpi-value">${healthPct}%<span class="mc-kpi-unit">${normalCount}/${systems.length} OK</span></div>
         <div class="mc-bar"><span class="is-${overallStatus}" style="width:${healthPct}%"></span></div>
-        <div class="mc-kpi-note">Часть подсистем без датчиков (Unknown)</div>
+        <div class="mc-kpi-note">${healthNote}</div>
       </div>
     </div>
 
@@ -591,5 +432,5 @@ export function renderDashboard(root) {
     renderHabitat(mc3dCard);
     dashCleanup = () => disposeHabitat();
   }
-  mountEnergyChart(root.querySelector('#mc-energy-chart'));
+  mountEnergyChart(root.querySelector('#mc-energy-chart'), { solarFieldCount, kiloCount, panels, loadKW, batteryCap });
 }

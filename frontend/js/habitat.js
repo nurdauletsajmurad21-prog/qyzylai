@@ -1,4 +1,16 @@
 import { state, update } from './state.js';
+import {
+  hydrateWindowFromSavedBase,
+  syncWindowToSavedBase,
+  clearSavedBase,
+  writeSavedBase,
+  removeCoreModuleAndReindex
+} from './base-store.js';
+import {
+  createCoreModule3D,
+  createExtraModule3D,
+  createOrthogonalLink3D
+} from './mars-models-3d.js';
 
 let renderer, frame, observer, keyHandler, cleanup = () => {};
 const labels = {
@@ -78,28 +90,21 @@ const EXTRA_SVG = {
 };
 
 export function disposeHabitat() {
+  if (typeof window !== 'undefined' && window.__aresHadUnvalidatedEdit) {
+    window.__aresHadUnvalidatedEdit = false;
+    syncWindowToSavedBase(state.habitat?.modules, {
+      showToast: true,
+      toastMsg: 'Изменения базы автоматически синхронизированы'
+    });
+  }
   cleanup();
 }
 
 export function renderHabitat(root) {
-  disposeHabitat();
+  cleanup();
   const sim = { dust: false, flare: false, showInfra: false };
-  if (!window.__aresRestoredOnce) {
-    window.__aresRestoredOnce = true;
-    try {
-      const saved = JSON.parse(localStorage.getItem('aresplan_saved_base') || 'null');
-      if (saved && (saved.pos || saved.extras || saved.links)) {
-        window.__aresPos = saved.pos || {};
-        window.__aresExtras = Array.isArray(saved.extras) ? saved.extras : [];
-        window.__aresLinks = Array.isArray(saved.links) ? saved.links : [];
-        if (saved.modules) {
-          if (typeof saved.modules.living === 'number') update('habitat.modules.living', saved.modules.living);
-          if (typeof saved.modules.research === 'number') update('habitat.modules.research', saved.modules.research);
-          if (typeof saved.modules.storage === 'number') update('habitat.modules.storage', saved.modules.storage);
-        }
-      }
-    } catch (_) {}
-  }
+  hydrateWindowFromSavedBase(update);
+  window.__aresHadUnvalidatedEdit = false;
 
   root.innerHTML = `
     <div class="section-row">
@@ -288,6 +293,12 @@ export function renderHabitat(root) {
     if (flareFx) flareFx.classList.toggle('active', sim.flare);
   };
 
+  const persistHabitatEdit = () => {
+    window.__aresHadUnvalidatedEdit = true;
+    syncWindowToSavedBase(state.habitat?.modules);
+  };
+
+  let isInitialRender = true;
   const refresh = () => {
     if (list) {
       list.innerHTML = Object.entries(state.habitat.modules)
@@ -309,17 +320,20 @@ export function renderHabitat(root) {
     }
     buildScene(root.querySelector('#habitat-canvas'), sim);
 
-    // Mirror summary into state.habitat (keeping window.__ares* intact for 3D rendering)
+    // Mirror summary into state.habitat (keeping user crew & window.__ares* intact)
     const extras = window.__aresExtras || [];
-    const livingCount = Number(state.habitat.modules?.living) || 0;
     const solarCount = extras.filter(e => e.type === 'solar_field').length;
     const batteryCount = extras.filter(e => e.type === 'battery').length;
-    update('habitat.crew', livingCount * 6);
+    const shelterCount = extras.filter(e => e.type === 'shelter').length;
+    if (!Number(state.habitat.crew)) update('habitat.crew', Math.max(6, (Number(state.habitat.modules?.living) || 1) * 6));
     update('habitat.panels', solarCount);
-    update('habitat.batteryKWh', batteryCount > 0 ? batteryCount * 60 : (state.habitat.batteryKWh || 120));
-    update('habitat.hasShelter', extras.some(e => e.type === 'shelter'));
+    update('habitat.batteryKWh', 120 + batteryCount * 100);
+    update('habitat.hasShelter', shelterCount > 0);
+    update('habitat.shelterCount', shelterCount);
     update('habitat.hasKilopower', extras.some(e => e.type === 'kilopower'));
     update('habitat.hasGreenhouse', extras.some(e => e.type === 'greenhouse'));
+    update('habitat.hasDrill', extras.some(e => e.type === 'drill'));
+    if (!isInitialRender) persistHabitatEdit();
   };
 
   // AI Base Auto-Generator Modal
@@ -433,11 +447,10 @@ export function renderHabitat(root) {
     sim.dust = false;
     sim.flare = false;
     sim.showInfra = false;
-    window.__aresPos = {};
-    window.__aresLinks = [];
-    window.__aresExtras = [];
+    clearSavedBase();
     window.__aresCorridorMode = false;
     window.__aresCorridorFirst = null;
+    window.__aresHadUnvalidatedEdit = false;
     syncFxButtons();
     for (const id of Object.keys(state.habitat.modules)) {
       update(`habitat.modules.${id}`, 0);
@@ -448,7 +461,9 @@ export function renderHabitat(root) {
       panelCtrl.value = 0;
       panelCtrl.nextElementSibling.value = 0;
     }
+    isInitialRender = true;
     refresh();
+    isInitialRender = false;
   };
 
   root.querySelector('#clear-layout').onclick = clearAll;
@@ -541,6 +556,7 @@ export function renderHabitat(root) {
     const cur = Number(state.habitat.crew) || 6;
     const next = Math.max(2, Math.min(40, cur + delta));
     update('habitat.crew', next);
+    update('resources.crew', next);
     if (topCrewVal) topCrewVal.textContent = next;
     const aiCrew = root.querySelector('#ai-crew');
     if (aiCrew) aiCrew.value = next;
@@ -643,15 +659,14 @@ export function renderHabitat(root) {
       modal.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(5,10,14,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px';
       const ok = errors.length === 0;
       if (ok) {
-        try {
-          localStorage.setItem('aresplan_saved_base', JSON.stringify({
-            savedAt: new Date().toISOString(),
-            modules: { living: countLiving, research: countResearch, storage: countStorage },
-            extras,
-            links,
-            pos: window.__aresPos || {}
-          }));
-        } catch (_) {}
+        writeSavedBase({
+          savedAt: new Date().toISOString(),
+          modules: { living: countLiving, research: countResearch, storage: countStorage },
+          extras,
+          links,
+          pos: window.__aresPos || {}
+        });
+        window.__aresHadUnvalidatedEdit = false;
       }
       modal.innerHTML = `
         <div style="width:100%;max-width:440px;background:#0f171d;border:1px solid ${ok ? '#22c55e' : '#ef4444'};border-radius:12px;padding:18px 20px;color:#e6f4ee;box-shadow:0 20px 50px rgba(0,0,0,0.6)">
@@ -704,12 +719,13 @@ export function renderHabitat(root) {
       }
       window.__aresExtras.push({ key, type, x: sx, z: sz, ry: 0 });
       window.__aresPos[key] = { x: sx, z: sz, ry: 0 };
-      buildScene(root.querySelector('#habitat-canvas'), sim);
+      refresh();
     };
   });
 
   syncFxButtons();
   refresh();
+  isInitialRender = false;
 }
 
 function buildScene(container, sim) {
@@ -862,10 +878,15 @@ function buildScene(container, sim) {
   const typeCounts = {};
 
   domeTypes.forEach((type, idx) => {
-    const g = new T.Group();
     const tIdx = typeCounts[type] || 0;
     typeCounts[type] = tIdx + 1;
     const posKey = `${type}_${tIdx}`;
+
+    const { group: g, statusRingMat } = createCoreModule3D(T, type, {
+      isPrimary: idx === 0,
+      ringColor: colors[type],
+      castShadow: true
+    });
     g.userData = { type, index: tIdx, posKey };
 
     let px = 0;
@@ -884,180 +905,7 @@ function buildScene(container, sim) {
     window.__aresPos[posKey] = { x: px, z: pz, ry: g.rotation.y };
     domePositions.push({ x: px, z: pz, type });
 
-    const ringR = idx === 0 ? 2.75 : 2.3;
-    const domeRadius = idx === 0 ? 2.35 : 1.95;
-    const ts = 0.92 + (state.habitat.shieldingM - 0.5) * 0.06;
-
-    // Shared heavy foundation platform
-    const ring = new T.Mesh(
-      new T.CylinderGeometry(ringR, ringR + 0.22, 0.5, 32),
-      new T.MeshStandardMaterial({ color: 0x25313a, metalness: 0.72, roughness: 0.42 })
-    );
-    ring.position.y = 0.25;
-    ring.castShadow = true;
-    ring.receiveShadow = true;
-    g.add(ring);
-
-    if (type === 'living') {
-      // Pressurized habitat dome with regolith thermal shell, structural ribs, warm portholes, airlock & comms mast
-      // Added directly to `g` (no nested Group) so raycast drag always moves the entire module together.
-      const shell = new T.Mesh(
-        new T.SphereGeometry(domeRadius, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2),
-        new T.MeshStandardMaterial({ color: 0xd9cfc3, roughness: 0.72, metalness: 0.08 })
-      );
-      shell.position.y = 0.5;
-      shell.castShadow = true;
-      shell.receiveShadow = true;
-      g.add(shell);
-
-      // Lower reinforced skirt band
-      const skirt = new T.Mesh(
-        new T.CylinderGeometry(domeRadius + 0.02, domeRadius + 0.08, 0.55, 32),
-        new T.MeshStandardMaterial({ color: 0x9b8e7f, roughness: 0.8, metalness: 0.12 })
-      );
-      skirt.position.y = 0.77;
-      g.add(skirt);
-
-      // Structural titanium arch ribs (3 crossing arches)
-      const ribMat = new T.MeshStandardMaterial({ color: 0x475569, metalness: 0.78, roughness: 0.35 });
-      for (let r = 0; r < 3; r++) {
-        const rib = new T.Mesh(new T.TorusGeometry(domeRadius + 0.015, 0.055, 8, 32, Math.PI), ribMat);
-        rib.position.y = 0.5;
-        rib.rotation.y = (r * Math.PI) / 3;
-        g.add(rib);
-      }
-
-      // Warm glowing round porthole windows around the habitat
-      const winFrameMat = new T.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
-      const winGlassMat = new T.MeshStandardMaterial({ color: 0xffd599, emissive: 0xffb347, emissiveIntensity: 0.85, roughness: 0.2 });
-      const winCount = 6;
-      for (let w = 0; w < winCount; w++) {
-        const ang = (w / winCount) * Math.PI * 2 + 0.35;
-        const wx = Math.cos(ang) * (domeRadius - 0.12);
-        const wz = Math.sin(ang) * (domeRadius - 0.12);
-        const wf = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 16), winFrameMat);
-        wf.position.set(wx, 1.18, wz);
-        wf.lookAt(wx * 2, 1.18, wz * 2);
-        wf.rotateX(Math.PI / 2);
-        g.add(wf);
-        const wg = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, 0.14, 16), winGlassMat);
-        wg.position.set(wx, 1.18, wz);
-        wg.lookAt(wx * 2, 1.18, wz * 2);
-        wg.rotateX(Math.PI / 2);
-        g.add(wg);
-      }
-
-      // Top cupola cap & comms mast
-      const cap = new T.Mesh(
-        new T.CylinderGeometry(0.42, 0.56, 0.28, 16),
-        new T.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.35 })
-      );
-      cap.position.y = 0.5 + domeRadius - 0.05;
-      g.add(cap);
-      const mast = new T.Mesh(new T.CylinderGeometry(0.035, 0.05, 1.15, 8), ribMat);
-      mast.position.set(0.18, 0.5 + domeRadius + 0.55, 0);
-      g.add(mast);
-      const beacon = new T.Mesh(
-        new T.SphereGeometry(0.08, 10, 10),
-        new T.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.2 })
-      );
-      beacon.position.set(0.18, 0.5 + domeRadius + 1.12, 0);
-      g.add(beacon);
-    } else if (type === 'research') {
-      // High-tech science lab: white pressurized base + glowing translucent geodesic glass dome + inner core + comm dish
-      const labBase = new T.Mesh(
-        new T.CylinderGeometry(domeRadius + 0.05, domeRadius + 0.1, 0.72, 24),
-        new T.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.35 })
-      );
-      labBase.position.y = 0.86;
-      labBase.castShadow = true;
-      g.add(labBase);
-
-      // Glowing inner lab core / bio-rack visible through the glass dome
-      const innerCore = new T.Mesh(
-        new T.CylinderGeometry(0.58, 0.72, 0.95, 12),
-        new T.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x14b8a6, emissiveIntensity: 0.65, roughness: 0.25 })
-      );
-      innerCore.position.y = 1.35;
-      g.add(innerCore);
-
-      // Translucent glass skylight dome
-      const glass = new T.Mesh(
-        new T.SphereGeometry(domeRadius * 0.96, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
-        new T.MeshStandardMaterial({ color: 0x5eead4, roughness: 0.12, metalness: 0.18, transparent: true, opacity: 0.42, emissive: 0x0f766e, emissiveIntensity: 0.25 })
-      );
-      glass.position.y = 1.15;
-      g.add(glass);
-
-      // Geodesic wireframe overlay
-      const cage = new T.Mesh(
-        new T.SphereGeometry(domeRadius * 0.97, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-        new T.MeshBasicMaterial({ color: 0x99f6e4, wireframe: true, transparent: true, opacity: 0.55 })
-      );
-      cage.position.y = 1.15;
-      g.add(cage);
-
-      // Side comms dish & sensor mast
-      const dishPole = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 1.35, 8), new T.MeshStandardMaterial({ color: 0x475569, metalness: 0.7 }));
-      dishPole.position.set(domeRadius * 0.78, 1.75, 0.25);
-      g.add(dishPole);
-      const dish = new T.Mesh(
-        new T.SphereGeometry(0.45, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
-        new T.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.5, side: T.DoubleSide })
-      );
-      dish.position.set(domeRadius * 0.78, 2.42, 0.25);
-      dish.rotation.x = Math.PI * 0.72;
-      dish.rotation.z = -0.35;
-      g.add(dish);
-    } else {
-      // Heavy industrial Storage bunker: ribbed octagonal cargo hall + side tanks + hazard stripe + wide cargo bay door
-      const bunker = new T.Mesh(
-        new T.CylinderGeometry(domeRadius * 0.92, domeRadius * 1.02, 1.55, 8),
-        new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.58, metalness: 0.62 })
-      );
-      bunker.position.y = 1.28;
-      bunker.rotation.y = Math.PI / 8;
-      bunker.castShadow = true;
-      g.add(bunker);
-
-      // Armored sloped roof plate
-      const roof = new T.Mesh(
-        new T.CylinderGeometry(domeRadius * 0.62, domeRadius * 0.95, 0.55, 8),
-        new T.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.7 })
-      );
-      roof.position.y = 2.32;
-      roof.rotation.y = Math.PI / 8;
-      g.add(roof);
-
-      // Yellow/amber industrial hazard band
-      const band = new T.Mesh(
-        new T.CylinderGeometry(domeRadius * 0.96, domeRadius * 0.97, 0.16, 8),
-        new T.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.4 })
-      );
-      band.position.y = 1.85;
-      band.rotation.y = Math.PI / 8;
-      g.add(band);
-
-      // Twin pressurized cylindrical cargo tanks on the sides
-      const tankMat = new T.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.78 });
-      [-1, 1].forEach(side => {
-        const tank = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 1.35, 16), tankMat);
-        tank.position.set(side * (domeRadius * 0.92), 1.15, 0);
-        g.add(tank);
-        const cap = new T.Mesh(new T.SphereGeometry(0.42, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), tankMat);
-        cap.position.set(side * (domeRadius * 0.92), 1.82, 0);
-        g.add(cap);
-      });
-
-    }
-
-    const glowMat = new T.MeshBasicMaterial({ color: colors[type] });
-    const strip = new T.Mesh(new T.TorusGeometry(ringR - 0.12, 0.065, 10, 36), glowMat);
-    strip.rotation.x = Math.PI / 2;
-    strip.position.y = 0.52;
-    g.add(strip);
-    statusRings.push({ mat: glowMat, baseColor: colors[type], type });
-
+    statusRings.push({ mat: statusRingMat, baseColor: colors[type], type });
     base.add(g);
     objects.push(g);
   });
@@ -1066,90 +914,12 @@ function buildScene(container, sim) {
   window.__aresLinks = window.__aresLinks || [];
   const corridorCount = state.habitat.modules.corridor || 0;
   const addTube = (p1, p2, idx, linkIndex = null, kind = 'corridor') => {
-    const g = new T.Group();
+    const g = createOrthogonalLink3D(T, p1, p2, {
+      kind,
+      corridorColor: colors.corridor,
+      castShadow: true
+    });
     g.userData = { type: 'corridor', linkKind: kind, index: idx, linkIndex };
-    const isLine = kind === 'power' || kind === 'water';
-    const radius = kind === 'power' ? 0.11 : kind === 'water' ? 0.12 : 0.52;
-    const mat = kind === 'power'
-      ? new T.MeshStandardMaterial({ color: 0xeab308, emissive: 0xfacc15, emissiveIntensity: 0.65, roughness: 0.35 })
-      : kind === 'water'
-        ? new T.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x22d3ee, emissiveIntensity: 0.55, roughness: 0.3 })
-        : new T.MeshStandardMaterial({ color: colors.corridor, metalness: 0.45, roughness: 0.45 });
-
-    // Smooth rounded corner bend (filleted L-shape conduit using TubeGeometry + QuadraticBezierCurve3)
-    const y = kind === 'power' ? 0.14 : kind === 'water' ? 0.24 : 0.72;
-    const lineRadius = kind === 'power' ? 0.08 : kind === 'water' ? 0.09 : 0.52;
-    const radialSegs = isLine ? 10 : 14;
-    const maxBend = isLine ? 1.1 : 2.2;
-    const ax = p1.x, az = p1.z;
-    const bx = p2.x, bz = p2.z;
-    const cx = bx, cz = az;
-
-    const d1 = Math.hypot(cx - ax, cz - az);
-    const d2 = Math.hypot(bx - cx, bz - cz);
-    const bendR = Math.min(maxBend, d1 * 0.4, d2 * 0.4);
-
-    const addSeg = (x1, z1, x2, z2) => {
-      const sdx = x2 - x1;
-      const sdz = z2 - z1;
-      const slen = Math.hypot(sdx, sdz);
-      if (slen < 0.05) return;
-      const seg = new T.Mesh(new T.CylinderGeometry(lineRadius, lineRadius, slen, radialSegs), mat);
-      seg.rotation.z = Math.PI / 2;
-      seg.rotation.y = -Math.atan2(sdz, sdx);
-      seg.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
-      g.add(seg);
-    };
-
-    if (bendR > 0.15) {
-      const ux1 = (cx - ax) / d1, uz1 = (cz - az) / d1;
-      const ux2 = (bx - cx) / d2, uz2 = (bz - cz) / d2;
-      const b1x = cx - ux1 * bendR, b1z = cz - uz1 * bendR;
-      const b2x = cx + ux2 * bendR, b2z = cz + uz2 * bendR;
-
-      addSeg(ax, az, b1x, b1z);
-      addSeg(b2x, b2z, bx, bz);
-
-      const curve = new T.QuadraticBezierCurve3(
-        new T.Vector3(b1x, y, b1z),
-        new T.Vector3(cx, y, cz),
-        new T.Vector3(b2x, y, b2z)
-      );
-      const arc = new T.Mesh(new T.TubeGeometry(curve, 16, lineRadius, radialSegs, false), mat);
-      g.add(arc);
-    } else {
-      addSeg(ax, az, bx, bz);
-    }
-
-    // Automatic pressurized docking airlock collar at each corridor end, facing the corridor direction
-    if (kind === 'corridor') {
-      const dockMat = new T.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.38 });
-      const dockTrimMat = new T.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.65, roughness: 0.3 });
-      const addDock = (ex, ez, tx, tz, offset = 1.92) => {
-        const dx = tx - ex;
-        const dz = tz - ez;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.2) return;
-        const ux = dx / len;
-        const uz = dz / len;
-        const collar = new T.Mesh(new T.BoxGeometry(1.18, 1.18, 0.52), dockMat);
-        collar.position.set(ex + ux * offset, y, ez + uz * offset);
-        collar.rotation.y = Math.atan2(ux, uz);
-        g.add(collar);
-        const strip = new T.Mesh(new T.BoxGeometry(1.22, 0.1, 0.14), dockTrimMat);
-        strip.position.set(ex + ux * (offset + 0.12), y + 0.62, ez + uz * (offset + 0.12));
-        strip.rotation.y = Math.atan2(ux, uz);
-        g.add(strip);
-      };
-      if (bendR > 0.15) {
-        addDock(ax, az, cx, cz);
-        addDock(bx, bz, cx, cz);
-      } else {
-        addDock(ax, az, bx, bz);
-        addDock(bx, bz, ax, az);
-      }
-    }
-
     base.add(g);
     objects.push(g);
   };
@@ -1161,205 +931,9 @@ function buildScene(container, sim) {
     if (p1 && p2) { addTube(p1, p2, drawn++, linkIdx, kind); }
   });
 
-  // Render user-placed extra elements with rich, multi-part 3D designs
-  const metal = (c = 0x334155, r = 0.4, m = 0.7) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
-  const glow = (c, i = 0.45) => new T.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3, metalness: 0.2 });
-
+  // Render user-placed extra elements using shared detailed 3D builders
   (window.__aresExtras || []).forEach(ex => {
-    const g = new T.Group();
-    const baseMat = metal(0x1f2b35, 0.5, 0.65);
-
-    if (ex.type === 'solar_field') {
-      // Twin tilted photovoltaic arrays on articulated pedestals
-      [-1.1, 1.1].forEach(ox => {
-        const post = new T.Mesh(new T.CylinderGeometry(0.12, 0.16, 1.0, 8), metal(0x64748b));
-        post.position.set(ox, 0.5, 0); g.add(post);
-        const frame = new T.Mesh(new T.BoxGeometry(1.9, 0.08, 2.6), metal(0x0f172a));
-        frame.position.set(ox, 1.05, 0); frame.rotation.x = 0.35; g.add(frame);
-        const cells = new T.Mesh(new T.BoxGeometry(1.75, 0.09, 2.45), glow(0x0ea5e9, 0.28));
-        cells.position.set(ox, 1.07, 0); cells.rotation.x = 0.35; g.add(cells);
-      });
-    } else if (ex.type === 'kilopower') {
-      // NASA Kilopower reactor: shielded base, glowing amber core, Stirling column, umbrella radiator
-      const pad = new T.Mesh(new T.CylinderGeometry(1.25, 1.45, 0.35, 16), baseMat);
-      pad.position.y = 0.18; g.add(pad);
-      const core = new T.Mesh(new T.CylinderGeometry(0.45, 0.55, 1.6, 12), glow(0xf59e0b, 0.5));
-      core.position.y = 1.15; g.add(core);
-      const col = new T.Mesh(new T.CylinderGeometry(0.22, 0.28, 1.4, 10), metal(0x94a3b8));
-      col.position.y = 2.6; g.add(col);
-      const umbrella = new T.Mesh(new T.ConeGeometry(1.85, 0.35, 16), metal(0xe2e8f0, 0.35, 0.5));
-      umbrella.position.y = 3.35; g.add(umbrella);
-      const tip = new T.Mesh(new T.SphereGeometry(0.16, 10, 10), glow(0xfbbf24, 0.8));
-      tip.position.y = 3.6; g.add(tip);
-    } else if (ex.type === 'battery') {
-      // High-density rack of 4 modular battery cells with yellow charge bars
-      const plinth = new T.Mesh(new T.BoxGeometry(3.2, 0.25, 1.8), baseMat);
-      plinth.position.y = 0.13; g.add(plinth);
-      [-1.05, -0.35, 0.35, 1.05].forEach(bx => {
-        const cell = new T.Mesh(new T.BoxGeometry(0.55, 1.4, 1.25), metal(0x27323f));
-        cell.position.set(bx, 0.95, 0); g.add(cell);
-        const bar = new T.Mesh(new T.BoxGeometry(0.38, 0.18, 1.3), glow(0xeab308, 0.7));
-        bar.position.set(bx, 1.35, 0); g.add(bar);
-      });
-    } else if (ex.type === 'radiator') {
-      // Vertical heat-rejection fin array
-      const rail = new T.Mesh(new T.BoxGeometry(3.6, 0.25, 0.7), baseMat);
-      rail.position.y = 0.13; g.add(rail);
-      [-1.3, -0.43, 0.43, 1.3].forEach(fx => {
-        const fin = new T.Mesh(new T.BoxGeometry(0.08, 2.7, 1.5), metal(0xcbd5e1, 0.3, 0.8));
-        fin.position.set(fx, 1.6, 0); g.add(fin);
-      });
-      const pipe = new T.Mesh(new T.CylinderGeometry(0.1, 0.1, 3.6, 10), glow(0x38bdf8, 0.3));
-      pipe.rotation.z = Math.PI / 2; pipe.position.y = 0.55; g.add(pipe);
-    } else if (ex.type === 'greenhouse') {
-      // Translucent emerald hydroponic dome with dark soil ring and arched ribs
-      const rim = new T.Mesh(new T.CylinderGeometry(2.1, 2.3, 0.35, 24), baseMat);
-      rim.position.y = 0.18; g.add(rim);
-      const beds = new T.Mesh(new T.CylinderGeometry(1.75, 1.75, 0.18, 20), new T.MeshStandardMaterial({ color: 0x14532d, roughness: 0.9 }));
-      beds.position.y = 0.38; g.add(beds);
-      const glass = new T.Mesh(
-        new T.SphereGeometry(1.9, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-        new T.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.18, transparent: true, opacity: 0.45, roughness: 0.15 })
-      );
-      glass.position.y = 0.35; g.add(glass);
-      [0, Math.PI / 2].forEach(ry => {
-        const arch = new T.Mesh(new T.TorusGeometry(1.92, 0.06, 8, 24, Math.PI), metal(0x94a3b8));
-        arch.position.y = 0.35; arch.rotation.y = ry; g.add(arch);
-      });
-    } else if (ex.type === 'regolith') {
-      // Industrial hopper + conveyor chute for regolith sintering
-      const plat = new T.Mesh(new T.BoxGeometry(3.2, 0.3, 2.4), baseMat);
-      plat.position.y = 0.15; g.add(plat);
-      const hopper = new T.Mesh(new T.CylinderGeometry(0.95, 0.55, 1.7, 6), metal(0xd97706, 0.65, 0.35));
-      hopper.position.set(-0.6, 1.15, 0); g.add(hopper);
-      const chute = new T.Mesh(new T.BoxGeometry(1.6, 0.3, 0.7), metal(0x78716c));
-      chute.position.set(0.65, 0.95, 0); chute.rotation.z = -0.35; g.add(chute);
-      const silo = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, 2.1, 12), metal(0xe2e8f0));
-      silo.position.set(1.1, 1.2, 0.4); g.add(silo);
-    } else if (ex.type === 'sabatier') {
-      // Sabatier fuel plant: twin LOX/CH4 cryo spheres + orange reactor vessel
-      const plat = new T.Mesh(new T.BoxGeometry(3.5, 0.28, 2.3), baseMat);
-      plat.position.y = 0.14; g.add(plat);
-      const reactor = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, 2.2, 14), glow(0xf97316, 0.22));
-      reactor.position.set(0, 1.38, 0); g.add(reactor);
-      [-1.15, 1.15].forEach((tx, idx) => {
-        const tank = new T.Mesh(new T.SphereGeometry(0.68, 16, 14), metal(idx ? 0x38bdf8 : 0xe2e8f0, 0.25, 0.6));
-        tank.position.set(tx, 0.96, 0); g.add(tank);
-      });
-    } else if (ex.type === 'drill') {
-      // Tripod derrick with vertical auger bit
-      const pad = new T.Mesh(new T.CylinderGeometry(1.4, 1.6, 0.25, 6), baseMat);
-      pad.position.y = 0.13; g.add(pad);
-      [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].forEach(a => {
-        const leg = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 3.3, 6), metal(0x94a3b8));
-        leg.position.set(Math.cos(a) * 0.6, 1.65, Math.sin(a) * 0.6);
-        leg.rotation.z = Math.cos(a) * 0.25; leg.rotation.x = -Math.sin(a) * 0.25; g.add(leg);
-      });
-      const auger = new T.Mesh(new T.CylinderGeometry(0.16, 0.06, 3.2, 8), glow(0xf59e0b, 0.25));
-      auger.position.y = 1.6; g.add(auger);
-    } else if (ex.type === 'garage') {
-      // Arched rover hangar with open dark bay entrance
-      const bay = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, 3.2, 18, 1, false, 0, Math.PI), metal(0x475569, 0.55, 0.5));
-      bay.rotation.z = Math.PI / 2; bay.rotation.y = Math.PI / 2; bay.position.y = 0.05; g.add(bay);
-      const floor = new T.Mesh(new T.BoxGeometry(3.4, 0.16, 3.6), baseMat);
-      floor.position.y = 0.08; g.add(floor);
-      const door = new T.Mesh(new T.BoxGeometry(2.4, 1.35, 0.1), new T.MeshBasicMaterial({ color: 0x050a0f }));
-      door.position.set(0, 0.72, 1.56); g.add(door);
-      const beacon = new T.Mesh(new T.BoxGeometry(1.6, 0.14, 0.14), glow(0x38bdf8, 0.7));
-      beacon.position.set(0, 1.52, 1.62); g.add(beacon);
-    } else if (ex.type === 'charger') {
-      // Low-profile inductive charging pad with glowing blue coils & pylon
-      const pad = new T.Mesh(new T.CylinderGeometry(1.6, 1.75, 0.18, 20), baseMat);
-      pad.position.y = 0.09; g.add(pad);
-      const coil = new T.Mesh(new T.TorusGeometry(0.95, 0.08, 8, 24), glow(0x38bdf8, 0.8));
-      coil.rotation.x = Math.PI / 2; coil.position.y = 0.2; g.add(coil);
-      const post = new T.Mesh(new T.BoxGeometry(0.28, 1.4, 0.28), metal(0x94a3b8));
-      post.position.set(-1.1, 0.7, -0.8); g.add(post);
-    } else if (ex.type === 'droneport') {
-      // Octagonal helipad with glowing purple ring and corner lights
-      const pad = new T.Mesh(new T.CylinderGeometry(2.0, 2.2, 0.22, 8), baseMat);
-      pad.position.y = 0.11; g.add(pad);
-      const ring = new T.Mesh(new T.TorusGeometry(1.35, 0.09, 8, 24), glow(0xa855f7, 0.85));
-      ring.rotation.x = Math.PI / 2; ring.position.y = 0.24; g.add(ring);
-      [0, Math.PI / 2, Math.PI, Math.PI * 1.5].forEach(a => {
-        const lamp = new T.Mesh(new T.SphereGeometry(0.12, 8, 8), glow(0xd8b4fe, 0.9));
-        lamp.position.set(Math.cos(a) * 1.7, 0.3, Math.sin(a) * 1.7); g.add(lamp);
-      });
-    } else if (ex.type === 'junction') {
-      // Pressurized X-shaped corridor hub
-      const hub = new T.Mesh(new T.CylinderGeometry(1.15, 1.25, 1.35, 8), metal(0x64748b, 0.45, 0.6));
-      hub.position.y = 0.68; g.add(hub);
-      const cap = new T.Mesh(new T.CylinderGeometry(0.75, 1.15, 0.35, 8), metal(0x94a3b8));
-      cap.position.y = 1.52; g.add(cap);
-      [0, Math.PI / 2].forEach(ry => {
-        const arm = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 3.2, 14), metal(0x7d8991));
-        arm.rotation.z = Math.PI / 2; arm.rotation.y = ry; arm.position.y = 0.72; g.add(arm);
-      });
-    } else if (ex.type === 'shelter') {
-      // Reinforced regolith bunker with glowing red hazard stripe & heavy door
-      const shell = new T.Mesh(new T.CylinderGeometry(1.85, 2.15, 1.5, 6), metal(0x3f3f46, 0.8, 0.3));
-      shell.position.y = 0.75; g.add(shell);
-      const stripe = new T.Mesh(new T.TorusGeometry(1.85, 0.08, 6, 6), glow(0xef4444, 0.8));
-      stripe.rotation.x = Math.PI / 2; stripe.position.y = 1.0; g.add(stripe);
-      const door = new T.Mesh(new T.BoxGeometry(0.95, 1.05, 0.25), metal(0x18181b));
-      door.position.set(0, 0.55, 1.88); g.add(door);
-    } else if (ex.type === 'workshop') {
-      // Industrial fabrication module with orange gantry & exhaust vent
-      const hall = new T.Mesh(new T.BoxGeometry(2.8, 1.7, 2.2), metal(0x334155, 0.5, 0.6));
-      hall.position.y = 0.85; g.add(hall);
-      const trim = new T.Mesh(new T.BoxGeometry(2.88, 0.18, 2.28), glow(0xfb923c, 0.5));
-      trim.position.y = 1.52; g.add(trim);
-      const vent = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.7, 10), metal(0x94a3b8));
-      vent.position.set(0.85, 2.0, -0.5); g.add(vent);
-    } else if (ex.type === 'gym') {
-      // Teal geodesic recreation dome with skylight ring
-      const plinth = new T.Mesh(new T.CylinderGeometry(2.0, 2.15, 0.35, 20), baseMat);
-      plinth.position.y = 0.18; g.add(plinth);
-      const dome = new T.Mesh(
-        new T.SphereGeometry(1.85, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-        new T.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x0d9488, emissiveIntensity: 0.2, transparent: true, opacity: 0.78 })
-      );
-      dome.position.y = 0.35; g.add(dome);
-      const ring = new T.Mesh(new T.TorusGeometry(1.88, 0.08, 8, 24), glow(0x5eead4, 0.65));
-      ring.rotation.x = Math.PI / 2; ring.position.y = 0.45; g.add(ring);
-    } else if (ex.type === 'sanitation') {
-      // Twin cyan water recycling cylinders on a compact skid
-      const skid = new T.Mesh(new T.BoxGeometry(2.8, 0.22, 1.8), baseMat);
-      skid.position.y = 0.11; g.add(skid);
-      [-0.75, 0.75].forEach(cx => {
-        const cyl = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, 2.0, 16), glow(0x06b6d4, 0.25));
-        cyl.position.set(cx, 1.2, 0); g.add(cyl);
-      });
-      const pipe = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 1.5, 10), metal(0xe2e8f0));
-      pipe.rotation.z = Math.PI / 2; pipe.position.y = 1.95; g.add(pipe);
-    } else if (ex.type === 'weather') {
-      // Tall slender mast with anemometer cross-arm and sensor beacon
-      const baseW = new T.Mesh(new T.CylinderGeometry(0.6, 0.75, 0.28, 8), baseMat);
-      baseW.position.y = 0.14; g.add(baseW);
-      const mast = new T.Mesh(new T.CylinderGeometry(0.08, 0.12, 3.6, 8), metal(0xcbd5e1));
-      mast.position.y = 1.9; g.add(mast);
-      const arm = new T.Mesh(new T.BoxGeometry(1.4, 0.08, 0.08), metal(0xe2e8f0));
-      arm.position.y = 2.9; g.add(arm);
-      const beacon = new T.Mesh(new T.SphereGeometry(0.16, 10, 10), glow(0x38bdf8, 0.9));
-      beacon.position.y = 3.8; g.add(beacon);
-    } else if (ex.type === 'blast_wall') {
-      // Sloped regolith blast deflector wall with buttresses
-      const wall = new T.Mesh(new T.BoxGeometry(5.2, 2.2, 0.95), metal(0x78716c, 0.9, 0.1));
-      wall.position.y = 1.1; g.add(wall);
-      [-1.8, 0, 1.8].forEach(bx => {
-        const rib = new T.Mesh(new T.BoxGeometry(0.35, 1.8, 1.5), metal(0x57534e, 0.9, 0.1));
-        rib.position.set(bx, 0.9, 0); g.add(rib);
-      });
-    } else if (ex.type === 'telescope') {
-      // Classic white observatory dome with slit and protruding telescope tube
-      const pier = new T.Mesh(new T.CylinderGeometry(1.25, 1.35, 1.2, 16), baseMat);
-      pier.position.y = 0.6; g.add(pier);
-      const dome = new T.Mesh(new T.SphereGeometry(1.28, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), metal(0xe2e8f0, 0.25, 0.35));
-      dome.position.y = 1.2; g.add(dome);
-      const tube = new T.Mesh(new T.CylinderGeometry(0.22, 0.26, 1.5, 12), metal(0x334155));
-      tube.rotation.x = Math.PI / 4; tube.position.set(0, 2.05, 0.85); g.add(tube);
-    }
-
+    const g = createExtraModule3D(T, ex.type, { castShadow: true });
     const pos = window.__aresPos?.[ex.key] || { x: ex.x || 0, z: ex.z || 0, ry: ex.ry || 0 };
     g.position.set(pos.x, 0, pos.z);
     g.rotation.y = pos.ry || 0;
@@ -1794,6 +1368,8 @@ function buildScene(container, sim) {
           window.__aresCorridorFirst = null;
           if (pill) pill.style.display = 'none';
           if (kind === 'corridor') update('habitat.modules.corridor', (state.habitat.modules.corridor || 0) + 1);
+          window.__aresHadUnvalidatedEdit = true;
+          syncWindowToSavedBase(state.habitat?.modules);
           buildScene(container, sim);
         }
       }
@@ -1954,6 +1530,8 @@ function buildScene(container, sim) {
           ry: movedObj.rotation.y
         };
         refreshAllLinks();
+        window.__aresHadUnvalidatedEdit = true;
+        syncWindowToSavedBase(state.habitat?.modules);
         drag = null;
         if (controls) controls.enabled = true;
         return;
@@ -2033,13 +1611,16 @@ function buildScene(container, sim) {
       const id = g.userData.type;
       if (g.userData.isExtra && Array.isArray(window.__aresExtras)) {
         window.__aresExtras = window.__aresExtras.filter(x => x.key !== g.userData.posKey);
+        if (g.userData.posKey && window.__aresPos) delete window.__aresPos[g.userData.posKey];
+      } else if (id === 'corridor' && typeof g.userData.linkIndex === 'number' && Array.isArray(window.__aresLinks)) {
+        window.__aresLinks.splice(g.userData.linkIndex, 1);
+        update('habitat.modules.corridor', Math.max(0, (state.habitat.modules.corridor || 0) - 1));
       } else {
-        if (id === 'corridor' && typeof g.userData.linkIndex === 'number' && Array.isArray(window.__aresLinks)) {
-          window.__aresLinks.splice(g.userData.linkIndex, 1);
-        }
+        removeCoreModuleAndReindex(id, g.userData.posKey);
         update(`habitat.modules.${id}`, Math.max(0, (state.habitat.modules[id] || 0) - 1));
       }
-      if (g.userData.posKey && window.__aresPos) delete window.__aresPos[g.userData.posKey];
+      window.__aresHadUnvalidatedEdit = true;
+      syncWindowToSavedBase(state.habitat?.modules);
       buildScene(container, sim);
     };
   });
@@ -2088,15 +1669,18 @@ function buildScene(container, sim) {
       const id = selected.userData.type;
       if (selected.userData.isExtra && Array.isArray(window.__aresExtras)) {
         window.__aresExtras = window.__aresExtras.filter(x => x.key !== selected.userData.posKey);
+        if (selected.userData.posKey && window.__aresPos) delete window.__aresPos[selected.userData.posKey];
+      } else if (id === 'corridor' && typeof selected.userData.linkIndex === 'number' && Array.isArray(window.__aresLinks)) {
+        window.__aresLinks.splice(selected.userData.linkIndex, 1);
+        update('habitat.modules.corridor', Math.max(0, (state.habitat.modules.corridor || 0) - 1));
       } else {
-        if (id === 'corridor' && typeof selected.userData.linkIndex === 'number' && Array.isArray(window.__aresLinks)) {
-          window.__aresLinks.splice(selected.userData.linkIndex, 1);
-        }
+        removeCoreModuleAndReindex(id, selected.userData.posKey);
         update(`habitat.modules.${id}`, Math.max(0, (state.habitat.modules[id] || 0) - 1));
       }
-      if (selected.userData.posKey && window.__aresPos) delete window.__aresPos[selected.userData.posKey];
       selected = null;
       updateInspector(null);
+      window.__aresHadUnvalidatedEdit = true;
+      syncWindowToSavedBase(state.habitat?.modules);
       buildScene(container, sim);
       return;
     }
@@ -2106,6 +1690,11 @@ function buildScene(container, sim) {
     if (e.key === '0') setView(22, 20, 27);
     if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') && selected) {
       selected.rotation.y += Math.PI / 2;
+      if (selected.userData?.posKey && window.__aresPos?.[selected.userData.posKey]) {
+        window.__aresPos[selected.userData.posKey].ry = selected.rotation.y;
+        window.__aresHadUnvalidatedEdit = true;
+        syncWindowToSavedBase(state.habitat?.modules);
+      }
       updateInspector(selected);
     }
   };
@@ -2113,7 +1702,17 @@ function buildScene(container, sim) {
 
   const rotate = container.querySelector('#rotate-selected');
   const remove = container.querySelector('#remove-selected');
-  if (rotate) rotate.onclick = () => { if (selected) { selected.rotation.y += Math.PI / 2; updateInspector(selected); } };
+  if (rotate) rotate.onclick = () => {
+    if (selected) {
+      selected.rotation.y += Math.PI / 2;
+      if (selected.userData?.posKey && window.__aresPos?.[selected.userData.posKey]) {
+        window.__aresPos[selected.userData.posKey].ry = selected.rotation.y;
+        window.__aresHadUnvalidatedEdit = true;
+        syncWindowToSavedBase(state.habitat?.modules);
+      }
+      updateInspector(selected);
+    }
+  };
   if (remove) {
     remove.onclick = () => {
       if (!selected) return;

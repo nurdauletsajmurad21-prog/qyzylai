@@ -53,3 +53,11 @@ export async function optimizeBaseRemote(payload) {
     return null;
   }
 }
+
+export async function tutorChatRemote(payload) {
+  try {
+    return await postJson('/api/tutor/chat', payload, 20000);
+  } catch {
+    return null;
+  }
+}

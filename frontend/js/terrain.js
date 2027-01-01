@@ -1,4 +1,4 @@
-import { state, update } from './state.js';
+import { state, update, saveProject } from './state.js';
 import { initTerrainHeightmap, sampleTerrainPatch } from './terrainLoader.js';
 
 const WMTS = 'https://trek.nasa.gov/tiles/Mars/EQ';
@@ -16,11 +16,47 @@ const LAYERS = {
 };
 
 const PRESETS = [
-  { name: 'Jezero Crater', lat: 18.38, lon: 77.58, zoom: 5, modelKey: 'jezero' },
-  { name: 'Olympus Mons', lat: 18.65, lon: 226.20, zoom: 4, modelKey: 'olympus' },
-  { name: 'Valles Marineris', lat: -13.90, lon: 300.80, zoom: 4, modelKey: 'valles' },
-  { name: 'Gale Crater', lat: -5.40, lon: 137.80, zoom: 5, modelKey: 'gale' },
+  { name: 'Jezero Crater', lat: 18.38, lon: 77.58, zoom: 5, modelKey: 'jezero', elevationM: -2600 },
+  { name: 'Olympus Mons', lat: 18.65, lon: 226.20, zoom: 4, modelKey: 'olympus', elevationM: 21290 },
+  { name: 'Valles Marineris', lat: -13.90, lon: 300.80, zoom: 4, modelKey: 'valles', elevationM: -9000 },
+  { name: 'Gale Crater', lat: -5.40, lon: 137.80, zoom: 5, modelKey: 'gale', elevationM: -4500 },
 ];
+
+const PRESET_NAMES_LOWER = new Set(PRESETS.map(p => p.name.toLowerCase()));
+
+function formatCoordShort(lat, lon) {
+  const latNum = Number(lat) || 0;
+  const lonNum = ((Number(lon) % 360) + 360) % 360;
+  const ns = latNum >= 0 ? 'N' : 'S';
+  return `${Math.abs(latNum).toFixed(2)}° ${ns}, ${lonNum.toFixed(2)}° E`;
+}
+
+function makeCustomSiteLabel(lat, lon) {
+  return `Произвольная точка (${formatCoordShort(lat, lon)})`;
+}
+
+function matchExactPreset(lat, lon) {
+  for (const p of PRESETS) {
+    const dLat = Math.abs(lat - p.lat);
+    let dLon = Math.abs(lon - p.lon);
+    if (dLon > 180) dLon = 360 - dLon;
+    if (dLat <= 0.15 && dLon <= 0.15) return p;
+  }
+  return null;
+}
+
+function isAutoOrPresetName(name) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return true;
+  const low = trimmed.toLowerCase();
+  return (
+    PRESET_NAMES_LOWER.has(low) ||
+    low === 'точка на карте' ||
+    low === 'untitled site' ||
+    low.startsWith('произвольная точка (') ||
+    low.startsWith('custom point (')
+  );
+}
 
 const MODELS = {
   jezero: {
@@ -284,7 +320,7 @@ export function renderTerrain(root) {
 
   root.innerHTML = `<div class="section-row"><div><h2>Site reconnaissance</h2></div></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">${presetBtns}</div>
-<div class="split"><section class="card"><div class="card-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div><div class="card-title">Mars regional map</div></div><button type="button" class="button" id="open-terrain-3d" style="display:${initModel ? 'inline-flex' : 'none'};padding:6px 14px;font-size:12px">3D</button></div><div class="map-box"><div id="mars-map" role="application" aria-label="Interactive Mars map; click to choose coordinates"></div><div class="map-overlay" style="display:flex;align-items:center;gap:8px"><div id="terrain-layer-dropdown" style="position:relative;z-index:600;width:170px"><button type="button" id="terrain-layer-toggle" aria-label="Mars basemap" style="width:100%;height:30px;display:inline-flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px 0 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(10,11,15,0.82);backdrop-filter:blur(12px);color:#f3eae6;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,0.35)"><span id="terrain-layer-current">Viking Color Mosaic</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.85;flex-shrink:0"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div id="terrain-layer-menu" style="display:none;position:absolute;top:36px;left:0;width:100%;box-sizing:border-box;padding:5px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);background:rgba(10,11,15,0.92);backdrop-filter:blur(16px) saturate(140%);box-shadow:0 12px 32px rgba(0,0,0,0.6)"><button type="button" class="layer-option" data-layer="viking" style="display:flex;width:100%;text-align:left;padding:7px 11px;border:0;border-radius:9px;background:rgba(224,96,62,0.18);color:#ffece5;font-size:12px;cursor:pointer;white-space:nowrap">Viking Color Mosaic</button><button type="button" class="layer-option" data-layer="mola" style="display:flex;width:100%;text-align:left;padding:7px 11px;border:0;border-radius:9px;background:transparent;color:#d6cbc6;font-size:12px;cursor:pointer;white-space:nowrap">MOLA</button></div></div><button type="button" id="terrain-measure-btn" title="Измерить расстояние (Esc — выход)" style="min-width:86px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(10,11,15,0.82);backdrop-filter:blur(10px);color:#f3eae6;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap">Измерить</button></div><div class="map-legend">Equirectangular · 0—360°E</div></div></section><aside class="card"><div class="card-head"><div><div class="card-title">Selected site</div><div class="card-sub">Shared with Habitat Designer and Reports</div></div><span class="tag ${initData ? 'good' : 'warn'}" id="site-dem-tag" style="display:none">${initData ? 'REFERENCE DATA' : 'NO POINT DEM QUERY'}</span></div><div class="form-row"><label>Site label</label><input id="site-name" value="${escapeHtml(state.site.name)}"></div><div class="grid grid-2"><div class="form-row"><label>Latitude · degrees</label><input type="number" id="site-lat" min="-90" max="90" step="0.01" value="${state.site.latitude}"></div><div class="form-row"><label>Longitude · degrees east</label><input type="number" id="site-lon" min="0" max="360" step="0.01" value="${state.site.longitude}"></div></div><button class="button full" id="apply-coords">Set project coordinates</button><hr class="divider"><div class="status-row"><strong>Elevation</strong><span id="side-elev">${initData ? initData.elevation : 'Unavailable'}</span></div><div class="status-row"><strong>Slope / roughness</strong><span id="side-slope">${initData ? initData.slope : 'Unavailable'}</span></div><div class="status-row"><strong>Soil properties</strong><span id="side-soil">${initData ? initData.geology : 'Not measured here'}</span></div><div class="status-row"><strong>Вода / лёд</strong><span id="side-ice">${initData ? initData.ice : '—'}</span></div><div id="ai-site-box" style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(224,96,62,0.08);border:1px solid rgba(224,96,62,0.28)"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:12px;letter-spacing:0.04em;color:#fad8cc">ИИ-подсказка по строительству</strong><span class="tag ${initData ? initData.verdictLevel : 'warn'}" id="ai-verdict-tag">${initData ? initData.verdict : 'ОЦЕНКА'}</span></div><div id="ai-site-tip" style="font-size:12.5px;line-height:1.45;color:#e6dcd8">${initData ? initData.aiTip : 'Выберите пресет NASA или любую точку на карте, чтобы получить оценку пригодности.'}</div></div></aside></div><section class="card" style="margin-top:14px"><div class="card-head"><div><div class="card-title">Site assessment · data coverage</div></div></div><table class="table"><thead><tr><th>INDICATOR</th><th>VALUE</th><th>PROVENANCE</th></tr></thead><tbody><tr><td>Coordinates</td><td id="coords-readout">${state.site.latitude.toFixed(2)}°, ${state.site.longitude.toFixed(2)}°E</td><td>Project state</td></tr><tr><td>Elevation</td><td id="tbl-elev">${initData ? initData.elevation : '—'}</td><td id="tbl-elev-src">${initData ? initData.elevationSource : 'Requires MOLA/DEM extraction'}</td></tr><tr><td>Geology / regolith</td><td id="tbl-geo">${initData ? initData.geology : '—'}</td><td id="tbl-geo-src">${initData ? initData.geologySource : 'No location-linked product loaded'}</td></tr><tr><td>Solar / radiation</td><td id="tbl-sol">${initData ? initData.solar : '—'}</td><td id="tbl-sol-src">${initData ? initData.solarSource : 'No local environmental series'}</td></tr></tbody></table></section>
+<div class="split"><section class="card"><div class="card-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div><div class="card-title">Mars regional map</div></div><button type="button" class="button" id="open-terrain-3d" style="display:${initModel ? 'inline-flex' : 'none'};padding:6px 14px;font-size:12px">3D</button></div><div class="map-box"><div id="mars-map" role="application" aria-label="Interactive Mars map; click to choose coordinates"></div><div class="map-overlay" style="display:flex;align-items:center;gap:8px"><div id="terrain-layer-dropdown" style="position:relative;z-index:600;width:170px"><button type="button" id="terrain-layer-toggle" aria-label="Mars basemap" style="width:100%;height:30px;display:inline-flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px 0 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(10,11,15,0.82);backdrop-filter:blur(12px);color:#f3eae6;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,0.35)"><span id="terrain-layer-current">Viking Color Mosaic</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.85;flex-shrink:0"><polyline points="6 9 12 15 18 9"></polyline></svg></button><div id="terrain-layer-menu" style="display:none;position:absolute;top:36px;left:0;width:100%;box-sizing:border-box;padding:5px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);background:rgba(10,11,15,0.92);backdrop-filter:blur(16px) saturate(140%);box-shadow:0 12px 32px rgba(0,0,0,0.6)"><button type="button" class="layer-option" data-layer="viking" style="display:flex;width:100%;text-align:left;padding:7px 11px;border:0;border-radius:9px;background:rgba(224,96,62,0.18);color:#ffece5;font-size:12px;cursor:pointer;white-space:nowrap">Viking Color Mosaic</button><button type="button" class="layer-option" data-layer="mola" style="display:flex;width:100%;text-align:left;padding:7px 11px;border:0;border-radius:9px;background:transparent;color:#d6cbc6;font-size:12px;cursor:pointer;white-space:nowrap">MOLA</button></div></div><button type="button" id="terrain-measure-btn" title="Измерить расстояние (Esc — выход)" style="min-width:86px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(10,11,15,0.82);backdrop-filter:blur(10px);color:#f3eae6;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap">Измерить</button></div><div class="map-legend">Equirectangular · 0—360°E</div></div></section><aside class="card"><div class="card-head"><div><div class="card-title">Selected site</div><div class="card-sub">Shared with Habitat Designer</div></div><span class="tag ${initData ? 'good' : 'warn'}" id="site-dem-tag" style="display:none">${initData ? 'REFERENCE DATA' : 'NO POINT DEM QUERY'}</span></div><div class="form-row"><label>Site label</label><input id="site-name" value="${escapeHtml(state.site.name)}"></div><div class="grid grid-2"><div class="form-row"><label>Latitude · degrees</label><input type="number" id="site-lat" min="-90" max="90" step="0.01" value="${state.site.latitude}"></div><div class="form-row"><label>Longitude · degrees east</label><input type="number" id="site-lon" min="0" max="360" step="0.01" value="${state.site.longitude}"></div></div><button class="button full" id="apply-coords">Set project coordinates</button><hr class="divider"><div class="status-row"><strong>Elevation</strong><span id="side-elev">${initData ? initData.elevation : 'Unavailable'}</span></div><div class="status-row"><strong>Slope / roughness</strong><span id="side-slope">${initData ? initData.slope : 'Unavailable'}</span></div><div class="status-row"><strong>Soil properties</strong><span id="side-soil">${initData ? initData.geology : 'Not measured here'}</span></div><div class="status-row"><strong>Вода / лёд</strong><span id="side-ice">${initData ? initData.ice : '—'}</span></div><div id="ai-site-box" style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(224,96,62,0.08);border:1px solid rgba(224,96,62,0.28)"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:12px;letter-spacing:0.04em;color:#fad8cc">ИИ-подсказка по строительству</strong><span class="tag ${initData ? initData.verdictLevel : 'warn'}" id="ai-verdict-tag">${initData ? initData.verdict : 'ОЦЕНКА'}</span></div><div id="ai-site-tip" style="font-size:12.5px;line-height:1.45;color:#e6dcd8">${initData ? initData.aiTip : 'Выберите пресет NASA или любую точку на карте, чтобы получить оценку пригодности.'}</div></div></aside></div><section class="card" style="margin-top:14px"><div class="card-head"><div><div class="card-title">Site assessment · data coverage</div></div></div><table class="table"><thead><tr><th>INDICATOR</th><th>VALUE</th><th>PROVENANCE</th></tr></thead><tbody><tr><td>Coordinates</td><td id="coords-readout">${state.site.latitude.toFixed(2)}°, ${state.site.longitude.toFixed(2)}°E</td><td>Project state</td></tr><tr><td>Elevation</td><td id="tbl-elev">${initData ? initData.elevation : '—'}</td><td id="tbl-elev-src">${initData ? initData.elevationSource : 'Requires MOLA/DEM extraction'}</td></tr><tr><td>Geology / regolith</td><td id="tbl-geo">${initData ? initData.geology : '—'}</td><td id="tbl-geo-src">${initData ? initData.geologySource : 'No location-linked product loaded'}</td></tr><tr><td>Solar / radiation</td><td id="tbl-sol">${initData ? initData.solar : '—'}</td><td id="tbl-sol-src">${initData ? initData.solarSource : 'No local environmental series'}</td></tr></tbody></table></section>
 <div id="terrain-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(6,7,11,0.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);align-items:center;justify-content:center;padding:18px">
   <div class="card" style="width:100%;max-width:980px;height:min(82vh,680px);display:flex;flex-direction:column;border-radius:22px;border:1px solid rgba(255,255,255,0.14);background:linear-gradient(155deg,rgba(255,255,255,0.055),rgba(255,255,255,0.01) 45%,rgba(255,255,255,0.02)),rgba(8,9,14,0.86);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.18),0 24px 70px rgba(0,0,0,0.75)">
     <div class="card-head" style="margin-bottom:10px">
@@ -330,9 +366,15 @@ export function renderTerrain(root) {
     const lonVal = Number(root.querySelector('#site-lon')?.value ?? state.site.longitude) || 0;
     const analysis = getPointAnalysis(latVal, lonVal, key);
 
-    setTag('#site-dem-tag', !!data || analysis.isNearby, data ? 'REFERENCE DATA' : analysis.isNearby ? 'РАЙОН ПРЕСЕТА' : 'ОЦЕНКА ПО ШИРОТЕ');
-    setText('#side-elev', analysis.elevation);
-    setText('#side-slope', analysis.slope);
+    setTag('#site-dem-tag', !!data || analysis.isNearby || state.site.elevationM != null, data ? 'REFERENCE DATA' : state.site.elevationSource ? state.site.elevationSource : analysis.isNearby ? 'РАЙОН ПРЕСЕТА' : 'ОЦЕНКА ПО ШИРОТЕ');
+    const elevDisplay = !data && state.site.elevationM != null
+      ? `${state.site.elevationM >= 0 ? '+' : ''}${Math.round(state.site.elevationM).toLocaleString('ru-RU')} m`
+      : analysis.elevation;
+    const slopeDisplay = !data && state.site.slopeDeg != null
+      ? `~${Number(state.site.slopeDeg).toFixed(1)}°${state.site.slopeMaxDeg != null ? ` (макс. ${Number(state.site.slopeMaxDeg).toFixed(1)}°)` : ''}`
+      : analysis.slope;
+    setText('#side-elev', elevDisplay);
+    setText('#side-slope', slopeDisplay);
     setText('#side-soil', analysis.geology);
     setText('#side-ice', analysis.ice);
 
@@ -361,8 +403,68 @@ export function renderTerrain(root) {
     setText('#tbl-sol-src', data ? data.solarSource : 'Модель по широте и высоте MOLA DEM');
   };
 
+  const applySiteSelection = ({ lat, lon, rawName = '', explicitPreset = null, zoom = null, moveMap = false }) => {
+    const cleanLat = Number(Math.max(-90, Math.min(90, lat)).toFixed(2));
+    const cleanLon = Number((((lon % 360) + 360) % 360).toFixed(2));
+    const matchedPreset = explicitPreset || matchExactPreset(cleanLat, cleanLon);
+    const isCustom = !matchedPreset;
+
+    let finalName;
+    if (matchedPreset) {
+      finalName = matchedPreset.name;
+    } else if (rawName && !isAutoOrPresetName(rawName)) {
+      finalName = rawName.trim();
+    } else {
+      finalName = makeCustomSiteLabel(cleanLat, cleanLon);
+    }
+
+    const patch = sampleTerrainPatch(cleanLat, cleanLon);
+    const isDem = patch.source === 'MOLA DEM';
+    const elevM = matchedPreset && !isDem ? matchedPreset.elevationM : Math.round(patch.elevation_m);
+    const srcLabel = matchedPreset
+      ? (SITE_DATA[matchedPreset.modelKey]?.elevationSource || 'NASA MOLA')
+      : (isDem ? 'MOLA DEM (локальный)' : 'Модель рельефа (оффлайн)');
+
+    const analysis = getPointAnalysis(cleanLat, cleanLon, matchedPreset ? matchedPreset.modelKey : null);
+    const absLat = Math.abs(cleanLat);
+    const elevKm = elevM / 1000;
+    const estSolarW = Math.max(120, Math.round(590 * Math.cos((absLat * Math.PI) / 180) + Math.min(25, Math.max(-25, elevKm * 1.2))));
+    const estRadMSv = Math.max(160, Math.round(235 + elevKm * 4.5));
+
+    const nameEl = root.querySelector('#site-name');
+    const latEl = root.querySelector('#site-lat');
+    const lonEl = root.querySelector('#site-lon');
+    if (nameEl) nameEl.value = finalName;
+    if (latEl) latEl.value = cleanLat.toFixed(2);
+    if (lonEl) lonEl.value = cleanLon.toFixed(2);
+
+    update('site.latitude', cleanLat);
+    update('site.longitude', cleanLon);
+    update('site.name', finalName);
+    update('site.isCustom', isCustom);
+    update('site.presetKey', matchedPreset ? matchedPreset.modelKey : null);
+    update('site.elevationM', elevM);
+    update('site.elevationSource', srcLabel);
+    update('site.slopeDeg', Number(patch.slope_deg.toFixed(2)));
+    update('site.slopeMaxDeg', Number(patch.slope_max_deg.toFixed(2)));
+    update('site.slopeLabel', analysis.slope);
+    update('site.ice', analysis.ice);
+    update('site.geology', analysis.geology);
+    update('site.solarW', estSolarW);
+    update('site.radiationMSvYear', estRadMSv);
+    saveProject();
+
+    const coordsEl = root.querySelector('#coords-readout');
+    if (coordsEl) coordsEl.textContent = `${cleanLat.toFixed(2)}°, ${cleanLon.toFixed(2)}°E`;
+    setMarker(cleanLat, cleanLon);
+    if (moveMap && map) map.setView([cleanLat, toLeafletLon(cleanLon)], typeof zoom === 'number' ? zoom : map.getZoom());
+    sync3dButtons();
+  };
+
   initTerrainHeightmap().catch(() => {});
-  initMap(root, sync3dButtons);
+  initMap(root, (latClicked, lonClicked) => {
+    applySiteSelection({ lat: latClicked, lon: lonClicked, rawName: '', moveMap: false });
+  });
   sync3dButtons();
 
   const open3dBtn = root.querySelector('#open-terrain-3d');
@@ -370,7 +472,7 @@ export function renderTerrain(root) {
   if (open3dBtn) open3dBtn.onclick = () => openModal();
   if (close3dBtn) close3dBtn.onclick = () => closeModal();
 
-  const setCoords = (zoom) => {
+  const setCoords = (zoom, explicitPreset = null) => {
     const lat = Number(root.querySelector('#site-lat').value);
     const lon = Number(root.querySelector('#site-lon').value);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < 0 || lon > 360) {
@@ -381,13 +483,8 @@ export function renderTerrain(root) {
       }
       return;
     }
-    update('site.latitude', lat);
-    update('site.longitude', lon);
-    update('site.name', root.querySelector('#site-name').value || 'Untitled site');
-    root.querySelector('#coords-readout').textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°E`;
-    setMarker(lat, lon);
-    if (map) map.setView([lat, toLeafletLon(lon)], typeof zoom === 'number' ? zoom : map.getZoom());
-    sync3dButtons();
+    const rawName = root.querySelector('#site-name')?.value || '';
+    applySiteSelection({ lat, lon, rawName, explicitPreset, zoom, moveMap: true });
   };
 
   root.querySelector('#apply-coords').onclick = () => setCoords();
@@ -432,7 +529,7 @@ export function renderTerrain(root) {
       root.querySelector('#site-name').value = p.name;
       root.querySelector('#site-lat').value = p.lat;
       root.querySelector('#site-lon').value = p.lon;
-      setCoords(p.zoom);
+      setCoords(p.zoom, p);
     };
   });
 
@@ -895,50 +992,7 @@ function initMap(root, onPick) {
     const latClicked = Math.max(-90, Math.min(90, event.latlng.lat));
     const lonClicked = fromLeafletLon(event.latlng.lng);
     ++molaReqSeq;
-
-    root.querySelector('#site-lat').value = latClicked.toFixed(2);
-    root.querySelector('#site-lon').value = lonClicked.toFixed(2);
-    update('site.latitude', Number(latClicked.toFixed(2)));
-    update('site.longitude', Number(lonClicked.toFixed(2)));
-    const nameEl = root.querySelector('#site-name');
-    if (nameEl) nameEl.value = 'Точка на карте';
-    update('site.name', 'Точка на карте');
-    root.querySelector('#coords-readout').textContent = `${latClicked.toFixed(2)}°, ${lonClicked.toFixed(2)}°E`;
-    setMarker(latClicked, lonClicked);
-    if (onPick) onPick();
-
-    const setText = (sel, val) => { const el = root.querySelector(sel); if (el) el.textContent = val; };
-    const setTag = (sel, ok, text) => {
-      const el = root.querySelector(sel);
-      if (el) {
-        el.textContent = text;
-        el.className = `tag ${ok ? 'good' : 'warn'}`;
-      }
-    };
-
-    const patch = sampleTerrainPatch(latClicked, lonClicked);
-    const elevM = Math.round(patch.elevation_m);
-    const sign = elevM >= 0 ? '+' : '';
-    const formatted = `${sign}${elevM.toLocaleString('ru-RU')} m`;
-    const isDem = patch.source === 'MOLA DEM';
-    const srcLabel = isDem ? 'MOLA DEM (локальный)' : 'Модель рельефа (оффлайн)';
-
-    const absLat = Math.abs(latClicked);
-    const elevKm = elevM / 1000;
-    const estSolarW = Math.max(120, Math.round(590 * Math.cos((absLat * Math.PI) / 180) + Math.min(25, Math.max(-25, elevKm * 1.2))));
-    const estRadMSv = Math.max(160, Math.round(235 + elevKm * 4.5));
-
-    update('site.elevationM', elevM);
-    update('site.elevationSource', srcLabel);
-    update('site.slopeDeg', Number(patch.slope_deg.toFixed(2)));
-    update('site.solarW', estSolarW);
-    update('site.radiationMSvYear', estRadMSv);
-    setText('#side-elev', formatted);
-    setText('#tbl-elev', formatted);
-    setText('#side-slope', `~${patch.slope_deg.toFixed(1)}° (макс. ${patch.slope_max_deg.toFixed(1)}°)`);
-    setTag('#tbl-elev-tag', isDem, isDem ? 'MOLA DEM' : 'ESTIMATED');
-    setText('#tbl-elev-src', srcLabel);
-    setTag('#site-dem-tag', isDem, srcLabel);
+    if (onPick) onPick(latClicked, lonClicked);
   });
   requestAnimationFrame(() => map.invalidateSize());
 }
