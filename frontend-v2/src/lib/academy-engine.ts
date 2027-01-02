@@ -77,6 +77,7 @@ export interface CurrentMissionAttempt {
   quizSet?: QuizSetEntry[];
   checked: boolean;
   checkedAt?: string;
+  checkedBaseSavedAt?: string | null;
   startedAt?: string;
 }
 
@@ -84,6 +85,7 @@ export interface AcademyStoreData {
   student: string;
   classCode: string;
   activeMission: string | null;
+  openMissionId?: string | null;
   progress: Record<string, MissionProgressEntry>;
   current: Record<string, CurrentMissionAttempt>;
 }
@@ -168,36 +170,75 @@ export const SCENARIO_LABEL: Record<Locale, Record<string, string>> = {
 export const MODULE_LABEL: Record<Locale, Record<string, string>> = {
   ru: {
     living: 'Жилой модуль',
-    solar_field: 'Солнечное поле',
+    research: 'Лаборатория',
+    storage: 'Склад',
+    solar_field: 'Солнечная панель',
     kilopower: 'Ядерный реактор',
     battery: 'Аккумуляторный блок',
+    radiator: 'Радиаторы охлаждения',
     shelter: 'Радиационное убежище',
     sanitation: 'Санитарный блок',
     greenhouse: 'Оранжерея',
     workshop: 'Мастерская',
+    gym: 'Спортзал',
+    junction: 'Узел коридоров',
     drill: 'Буровая ISRU 3-в-1',
+    regolith: 'Переработка реголита',
+    sabatier: 'Топливный завод',
+    garage: 'Гараж роверов',
+    charger: 'Зарядная станция',
+    droneport: 'Дрон-порт',
+    blast_wall: 'Защитная стена',
+    weather: 'Метеостанция',
+    telescope: 'Обсерватория',
   },
   kk: {
     living: 'Тұрғын модуль',
-    solar_field: 'Күн өрісі',
+    research: 'Зертхана',
+    storage: 'Қойма',
+    solar_field: 'Күн панелі',
     kilopower: 'Реактор',
     battery: 'Аккумулятор блогы',
+    radiator: 'Салқындату радиаторы',
     shelter: 'Радиациялық пана',
     sanitation: 'Санитарлық блок',
     greenhouse: 'Жылыжай',
     workshop: 'Шеберхана',
+    gym: 'Спортзал',
+    junction: 'Дәліз торабы',
     drill: 'Бұрғылау ISRU 3-в-1',
+    regolith: 'Реголит өңдеу',
+    sabatier: 'Отын зауыты',
+    garage: 'Ровер гаражы',
+    charger: 'Қуаттау бекеті',
+    droneport: 'Дрон-порт',
+    blast_wall: 'Қорғаныс қабырғасы',
+    weather: 'Метеобекет',
+    telescope: 'Обсерватория',
   },
   en: {
     living: 'Living Dome',
-    solar_field: 'Solar Array',
+    research: 'Research Lab',
+    storage: 'Storage Bunker',
+    solar_field: 'Solar Panel',
     kilopower: 'Nuclear Reactor',
     battery: 'Battery Bank',
+    radiator: 'Thermal Radiators',
     shelter: 'Radiation Shelter',
     sanitation: 'Sanitation Unit',
     greenhouse: 'Greenhouse',
     workshop: 'Workshop',
+    gym: 'Gym & Lounge',
+    junction: 'Corridor Hub',
     drill: 'ISRU 3-in-1 Drill',
+    regolith: 'Regolith Processor',
+    sabatier: 'Sabatier Plant',
+    garage: 'Rover Garage',
+    charger: 'Charging Pad',
+    droneport: 'Droneport',
+    blast_wall: 'Blast Wall',
+    weather: 'Weather Station',
+    telescope: 'Observatory',
   },
 };
 
@@ -284,7 +325,7 @@ const crit = {
     hint: ({ ev, mission }) => {
       const k = f2(ev.breakdown.solarFactor * ev.breakdown.powerFactor);
       return ev.netKW < 0
-        ? `Не хватает ${f1(Math.abs(ev.netKW))} кВт, а событие длится ${mission.durationH} ч. Что надёжнее в этом сценарии: ещё одно солнечное поле (12 кВт × ${k}), аккумуляторы (+100 кВт·ч) или реактор, которому не нужно Солнце?`
+        ? `Не хватает ${f1(Math.abs(ev.netKW))} кВт, а событие длится ${mission.durationH} ч. Что надёжнее в этом сценарии: ещё одна солнечная панель (12 кВт × ${k}), аккумуляторы (+100 кВт·ч) или реактор, которому не нужно Солнце?`
         : 'Проверь, хватит ли энергии, если событие затянется.';
     },
   }),
@@ -473,7 +514,7 @@ export const ACADEMY_MISSIONS: AcademyMission[] = [
         explain: 'Интенсивность излучения убывает пропорционально квадрату расстояния: (1 / 1.52)² ≈ 0.43.',
       },
       {
-        q: 'До бури солнечные поля давали 24 кВт. Коэффициент бури k = 0.52. Сколько они дают сейчас?',
+        q: 'До бури солнечные панели давали 24 кВт. Коэффициент бури k = 0.52. Сколько они дают сейчас?',
         options: ['≈ 12.5 кВт', '≈ 11.5 кВт', '24 кВт', '≈ 46 кВт'],
         correct: 0,
         explain: '24 × 0.52 = 12.48 ≈ 12.5 кВт.',
@@ -525,15 +566,15 @@ export const ACADEMY_MISSIONS: AcademyMission[] = [
         explain: 'При отрицательном балансе ΔP = P_ген − P_нагр < 0 недостающая мощность берётся из аккумуляторов.',
       },
       {
-        q: 'Для бури 24 ч на 6 человек что легче и надёжнее: 3 солнечных поля (7.5 т) или 1 реактор (4.8 т)?',
+        q: 'Для бури 24 ч на 6 человек что легче и надёжнее: 3 солнечные панели (7.5 т) или 1 реактор (4.8 т)?',
         options: [
           '1 реактор — он легче и даёт стабильные 10 кВт даже в пыли',
-          '3 солнечных поля — они всегда легче реактора',
+          '3 солнечные панели — они всегда легче реактора',
           'Они полностью равнозначны в бурю',
-          'Солнечные поля не зависят от пыли',
+          'Солнечные панели не зависят от пыли',
         ],
         correct: 0,
-        explain: '1 реактор весит 4.8 т против 7.5 т у трёх солнечных полей и не теряет мощность во время пылевой бури.',
+        explain: '1 реактор весит 4.8 т против 7.5 т у трёх солнечных панелей и не теряет мощность во время пылевой бури.',
       },
       {
         q: 'Экипаж — 6 человек, базовая норма воды ~25 л на человека в сутки. Сколько воды нужно за сутки без переработки?',
@@ -800,7 +841,7 @@ export const ACADEMY_MISSIONS: AcademyMission[] = [
     intensity: 0.8,
     durationH: 72,
     story:
-      'Научная станция на склоне горы Олимп — самого высокого вулкана Солнечной системы. Авария в энергосети на 72 часа вдвое снижает отдачу солнечных полей. На такой высоте атмосфера очень тонкая, поэтому фоновая радиация тоже выше.',
+      'Научная станция на склоне горы Олимп — самого высокого вулкана Солнечной системы. Авария в энергосети на 72 часа вдвое снижает отдачу солнечных панелей. На такой высоте атмосфера очень тонкая, поэтому фоновая радиация тоже выше.',
     goals: [
       'Сравнить солнечную и ядерную энергетику',
       'Посчитать энергию за длительный период (кВт·ч)',
@@ -971,10 +1012,10 @@ export const ACADEMY_MISSIONS: AcademyMission[] = [
           'm₁ растёт → отношение m₀/m₁ падает → чтобы сохранить Δv, нужно увеличить m₀, то есть взять больше топлива.',
       },
       {
-        q: 'Солнечное поле — 2.5 т (12 кВт днём), реактор — 4.8 т (10 кВт). Что легче для 24 кВт днём?',
-        options: ['2 солнечных поля (5 т)', '3 реактора (14.4 т)', 'Одинаково', 'Зависит от цвета панелей'],
+        q: 'Солнечная панель — 2.5 т (12 кВт днём), реактор — 4.8 т (10 кВт). Что легче для 24 кВт днём?',
+        options: ['2 солнечные панели (5 т)', '3 реактора (14.4 т)', 'Одинаково', 'Зависит от цвета панелей'],
         correct: 0,
-        explain: '2 × 2.5 = 5 т против 3 × 4.8 = 14.4 т. Но ночью и в бурю солнечные поля не работают — это и есть компромисс.',
+        explain: '2 × 2.5 = 5 т против 3 × 4.8 = 14.4 т. Но ночью и в бурю солнечные панели не работают — это и есть компромисс.',
       },
       {
         q: 'Что такое инженерный компромисс?',
@@ -994,7 +1035,7 @@ export const ACADEMY_MISSIONS: AcademyMission[] = [
         explain: '4.5 × 0.7 = 3.15 кВт дополнительной тепловой нагрузки на поддержание температуры куполов.',
       },
       {
-        q: 'Сколько весит база: 1 жилой (14 т) + 1 санитарный (4.5 т) + 1 солнечное поле (2.5 т) + 1 аккумулятор (3.2 т)?',
+        q: 'Сколько весит база: 1 жилой (14 т) + 1 санитарный (4.5 т) + 1 солнечная панель (2.5 т) + 1 аккумулятор (3.2 т)?',
         options: ['24.2 т', '30.5 т', '19.7 т', '27.8 т'],
         correct: 0,
         explain: '14 + 4.5 + 2.5 + 3.2 = 24.2 т — такая конфигурация уверенно укладывается в жёсткий лимит 30 т.',
@@ -1022,15 +1063,15 @@ export const ACADEMY_MISSIONS: AcademyMission[] = [
         explain: 'Из Δv = v_e · ln(m₀/m₁) следует m₀ = m₁ · e^(Δv/v_e): масса старта растёт экспоненциально с ростом Δv.',
       },
       {
-        q: 'При небольшом дефиците 0.3 кВт на 24 ч что легче по массе в бюджетной миссии: добавить второе солнечное поле (2.5 т) или аккумулятор (3.2 т)?',
+        q: 'При небольшом дефиците 0.3 кВт на 24 ч что легче по массе в бюджетной миссии: добавить вторую солнечную панель (2.5 т) или аккумулятор (3.2 т)?',
         options: [
-          'Второе солнечное поле (2.5 т) — оно легче и полностью закрывает дефицит',
-          'Аккумулятор (3.2 т) — он всегда легче солнечного поля',
+          'Вторая солнечная панель (2.5 т) — она легче и полностью закрывает дефицит',
+          'Аккумулятор (3.2 т) — он всегда легче солнечной панели',
           'Оба варианта не решают дефицит',
           'Лучше добавить второй жилой модуль (14 т)',
         ],
         correct: 0,
-        explain: 'В сценарии мороза (без пылевой бури) солнечное поле даёт полные 12 кВт при массе всего 2.5 т — легче аккумулятора.',
+        explain: 'В сценарии мороза (без пылевой бури) солнечная панель даёт полные 12 кВт при массе всего 2.5 т — легче аккумулятора.',
       },
       {
         q: 'Что означает запись задачи оптимизации «min M при S ≥ 90%»?',
@@ -1251,17 +1292,24 @@ export function activateMissionInProject(mission: AcademyMission, clean: boolean
   writeProjectState(proj);
 
   const d = loadAcademyData();
-  const prevSet = d.current[mission.id]?.quizSet;
-  const prevIndices = Array.isArray(prevSet) ? prevSet.map((x) => x.qIdx) : [];
+  const prevCur = d.current[mission.id];
+  const hasQuizAttempt = Boolean(prevCur?.quiz && Object.keys(prevCur.quiz).length > 0);
+  const preservedQuiz = hasQuizAttempt ? { ...prevCur!.quiz } : {};
+  const preservedSet = isValidQuizSet(mission, prevCur?.quizSet)
+    ? prevCur!.quizSet
+    : generateQuizSet(mission);
   const next: AcademyStoreData = {
     ...d,
     activeMission: mission.id,
+    openMissionId: mission.id,
     current: {
       ...d.current,
       [mission.id]: {
-        quiz: {},
-        quizSet: generateQuizSet(mission, prevIndices),
+        quiz: preservedQuiz,
+        quizSet: preservedSet,
         checked: false,
+        checkedAt: undefined,
+        checkedBaseSavedAt: null,
         startedAt: new Date().toISOString(),
       },
     },
@@ -1621,8 +1669,7 @@ export interface AcademyUiCopy {
   quizTitle: string;
   quizSubPrefix: string;
   quizSubSuffix: string;
-  retakeBtn: string;
-  retakeToast: string;
+  quizCompletedBadge: string;
   correctWord: string;
   wrongWord: string;
   waitBase: string;
@@ -1774,11 +1821,10 @@ export const ACADEMY_UI: Record<Locale, AcademyUiCopy> = {
     quizTitle: 'Проверка знаний',
     quizSubPrefix: 'Случайная выборка:',
     quizSubSuffix: 'вопросов · варианты перемешаны',
-    retakeBtn: 'Пересдать тест (новые вопросы)',
-    retakeToast: 'Выбраны 3 новых случайных вопроса',
+    quizCompletedBadge: 'Тест завершён',
     correctWord: 'Верно!',
     wrongWord: 'Неверно.',
-    waitBase: 'Сохрани базу в конструкторе или ИИ-оптимизаторе, чтобы получить баллы за практику (70 б.).',
+    waitBase: 'Собери и сохрани базу в 3D-конструкторе, чтобы получить баллы за практику (70 б.).',
     waitQuiz: 'Ответь на все 3 вопроса теста, чтобы увидеть итоговый балл и зафиксировать результат.',
     finalTitle: 'Итог',
     practiceWord: 'Практика',
@@ -1927,11 +1973,10 @@ export const ACADEMY_UI: Record<Locale, AcademyUiCopy> = {
     quizTitle: 'Білімді тексеру',
     quizSubPrefix: 'Кездейсоқ таңдау:',
     quizSubSuffix: 'сұрақ · жауаптар араластырылған',
-    retakeBtn: 'Тестті қайта тапсыру (жаңа сұрақтар)',
-    retakeToast: '3 жаңа кездейсоқ сұрақ таңдалды',
+    quizCompletedBadge: 'Тест аяқталды',
     correctWord: 'Дұрыс!',
     wrongWord: 'Қате.',
-    waitBase: 'Практика баллын (70 б.) алу үшін конструкторда немесе AI-оңтайландыруда базаны сақтаңыз.',
+    waitBase: 'Практика баллын (70 б.) алу үшін 3D-конструкторда базаны жинап, сақтаңыз.',
     waitQuiz: 'Қорытынды баллды көру үшін тесттің барлық 3 сұрағына жауап беріңіз.',
     finalTitle: 'Қорытынды',
     practiceWord: 'Практика',
@@ -2080,11 +2125,10 @@ export const ACADEMY_UI: Record<Locale, AcademyUiCopy> = {
     quizTitle: 'Knowledge Check',
     quizSubPrefix: 'Randomized set:',
     quizSubSuffix: 'questions · shuffled options',
-    retakeBtn: 'Retake quiz (new questions)',
-    retakeToast: '3 new random questions drawn',
+    quizCompletedBadge: 'Quiz completed',
     correctWord: 'Correct!',
     wrongWord: 'Incorrect.',
-    waitBase: 'Save a base in the Designer or AI Optimizer to earn practice points (70 pts).',
+    waitBase: 'Build and save a base in the 3D Designer to earn practice points (70 pts).',
     waitQuiz: 'Answer all 3 quiz questions to compute your final score and record the attempt.',
     finalTitle: 'Final Grade',
     practiceWord: 'Practice',

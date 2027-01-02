@@ -638,6 +638,7 @@ TUTOR_ALLOWED_TARGETS: dict[str, Optional[str]] = {
     "lang-switcher": None,
     "overview-kpis": "dashboard",
     "overview-3d": "dashboard",
+    "overview-energy-chart": "dashboard",
     "overview-open-designer": "dashboard",
     "overview-open-optimizer": "dashboard",
     "academy-mode-switch": "academy",
@@ -656,41 +657,94 @@ TUTOR_ALLOWED_TARGETS: dict[str, Optional[str]] = {
     "terrain-map": "atlas",
     "terrain-suitability": "atlas",
     "terrain-3d": "atlas",
+    "terrain-profile": "atlas",
     "habitat-presets": "ares",
     "habitat-validate-save": "ares",
     "habitat-canvas": "ares",
     "habitat-catalog": "ares",
     "stress-controls": "argus",
     "stress-3d": "argus",
+    "stress-empty-cta": "argus",
     "stress-timeline-btn": "argus",
+    "stress-chart-timeline": "argus",
+    "stress-chart-power-bar": "argus",
+    "stress-chart-battery": "argus",
+    "stress-chart-energy": "argus",
+    "stress-chart-radiation": "argus",
+    "stress-chart-resources": "argus",
     "stress-autofix": "argus",
     "opt-objectives": "optimization",
     "opt-run": "optimization",
     "opt-ml-card": "optimization",
+    "opt-ml-features": "optimization",
+    "opt-convergence": "optimization",
     "opt-pareto": "optimization",
     "opt-apply-3d": "optimization",
 }
 
 _DIRECT_NAV_RE = re.compile(
-    r"(?:^|\b)(открой|перейди|переключи|зайди|включи|покажи|перенеси|веди|аш|өт|көрсет|ауыс|open|go to|switch to|take me|show me|navigate)(?:\b|$)",
+    r"(?:^|\b)(открой|перейди|переключи|зайди|включи|покажи|подсвети|найди|перенеси|веди|сохрани|проверь|проверить\s+и\s+сохранить|аш|өт|көрсет|ауыс|тап|сақта|open|go to|switch to|take me|show|highlight|find|navigate|save\s+(?:the\s+|my\s+|3d\s+)?(?:base|project))(?:\b|$)",
     re.IGNORECASE,
 )
-_QUESTION_ONLY_RE = re.compile(
-    r"(?:^|\b)(где|как|зачем|почему|қайда|қалай|неге|where|how|why|what is)(?:\b|$)",
+_WHERE_UI_RE = re.compile(
+    r"(?:^|\b)(где|куда|қайда|where)(?:\b|$)",
     re.IGNORECASE,
 )
+_HOW_UI_ACTION_RE = re.compile(
+    r"(?:^|\b)(как|қалай|how\s+to|how\s+do\s+i|how\s+can\s+i)\b.*?(сохран|откры|перейт|переключ|запуст|примен|скач|экспорт|импорт|провер|выбр|наж|включ|перейти|постро|стро|проект|собра|добав|постав|размест|сақта|аш|іске\s+қос|жүкте|тексер|таңда|жобала|құрастыр|қос|save|open|run|start|apply|export|import|download|check|select|click|switch|build|design|place|add)",
+    re.IGNORECASE,
+)
+
+
+_CHART_HINT_RE = re.compile(
+    r"(график|диаграмм|чарт|крив\w*|профил\w*\s+(?:высот|рельеф)|сходимост|парето|важност\w*\s+признак|автономност\w*\s+ресурс|3-?осев|chart|graph|plot|curve|profile|convergence|pareto|feature\s+importance|графиг|диаграмма|сұлба|биіктік\s+профил|рельеф\s+профил)",
+    re.IGNORECASE,
+)
+
+
+def _detect_chart_target(message: str, language: str) -> Optional[tuple[str, str, str]]:
+    """Detect a specific chart query -> (tab, target, localized_label)."""
+    q = (message or "").lower()
+    if not q or not _CHART_HINT_RE.search(q):
+        return None
+
+    def L(ru: str, kk: str, en: str) -> str:
+        return en if language == "en" else kk if language == "kk" else ru
+
+    if re.search(r"(3-?осев|сводн\w*.*таймлайн|таймлайн.*график|график.*таймлайн|timeline\s*chart|3-axis)", q):
+        return ("argus", "stress-chart-timeline", L("Сводный график таймлайна", "Таймлайн жиынтық графигі", "3-Axis Timeline Chart"))
+    if re.search(r"(профил\w*\s+(?:высот|рельеф)|высот\w*\s+mola|mola\s+профил|elevation\s+profile|terrain\s+profile|рельеф\s+профил|биіктік\s+профил)", q):
+        return ("atlas", "terrain-profile", L("Профиль высот MOLA", "MOLA биіктік профилі", "MOLA Elevation Profile"))
+    if re.search(r"(сходимост|эволюц|поколен|convergence|жинақталу)", q):
+        return ("optimization", "opt-convergence", L("График сходимости", "Жинақталу графигі", "Convergence Chart"))
+    if re.search(r"(парето|pareto)", q):
+        return ("optimization", "opt-pareto", L("График фронта Парето", "Парето-фронт графигі", "Pareto Front Chart"))
+    if re.search(r"(важност\w*\s+признак|feature\s+importance|белгілер\w*\s+маңыз)", q):
+        return ("optimization", "opt-ml-features", L("Важность признаков ML", "ML белгілер маңыздылығы", "ML Feature Importance"))
+    if re.search(r"(батаре|аккумулятор|заряд|разряд|battery|charge)", q):
+        return ("argus", "stress-chart-battery", L("График заряда батареи", "Батарея заряды графигі", "Battery Charge Chart"))
+    if re.search(r"(радиац|доз|мзв|radiation|dose|msv)", q):
+        return ("argus", "stress-chart-radiation", L("График дозы радиации", "Радиация дозасы графигі", "Radiation Dose Chart"))
+    if re.search(r"(ресурс|вод[аыуе]|кислород|о2|o2|пищ|ед[аы]|resource|water|oxygen|food|су\s+мен\s+оттег|оттег)", q):
+        return ("argus", "stress-chart-resources", L("График автономности ресурсов", "Ресурстар автономдылығы графигі", "Resource Autonomy Chart"))
+    if re.search(r"(выработк\w*\s*(?:vs|против|и)\s*нагрузк|столбчат|выработк\w*\s+нагрузк|generation\s*vs\s*load|power\s+bar|өндіру.*жүктеме)", q):
+        return ("argus", "stress-chart-power-bar", L("Выработка vs Нагрузка", "Өндіру vs Жүктеме", "Generation vs Load"))
+    if re.search(r"(энергобаланс|баланс\w*\s+энерг|энерги|мощност|генерац|потреблен|выработк|energy|power|қуат)", q):
+        if re.search(r"(обзор|дашборд|главн|24\s*ч|суточ|overview|dashboard|24h|шолу)", q):
+            return ("dashboard", "overview-energy-chart", L("Энергобаланс за 24 ч", "24 сағ энергобаланс графигі", "24h Energy Balance Chart"))
+        return ("argus", "stress-chart-energy", L("График энергобаланса", "Энергобаланс графигі", "Hourly Energy Balance Chart"))
+    return None
 
 
 def _is_direct_navigation_request(message: str) -> bool:
     txt = (message or "").strip()
     if not txt:
         return False
-    has_direct = bool(_DIRECT_NAV_RE.search(txt))
-    has_question_word = bool(_QUESTION_ONLY_RE.search(txt))
-    if has_direct and not has_question_word:
+    if _DIRECT_NAV_RE.search(txt):
         return True
-    # Also allow "покажи кнопку ..." or "открой ..." even if a question mark appears
-    if re.search(r"^(открой|перейди|переключи|покажи|аш|көрсет|open|go to|switch to|show me)\b", txt, re.IGNORECASE):
+    if _WHERE_UI_RE.search(txt):
+        return True
+    if _HOW_UI_ACTION_RE.search(txt):
         return True
     return False
 
@@ -740,16 +794,33 @@ def _sanitize_tutor_actions(raw_actions: Any, message: str, language: str) -> li
         if target not in TUTOR_ALLOWED_TARGETS:
             target = None
 
-        # Strictly disambiguate "save base" vs "save project" even if the LLM slips
+        # Strictly disambiguate "save base" vs "save project" and 3D Designer sub-targets even if the LLM slips
         q_low = (message or "").lower()
-        asks_base_save = bool(re.search(r"(сохран\w*\s+(?:текущ\w*\s+|мо\w*\s+|3d[-\s]?)?баз|провер\w*\s+и\s+сохран|баз\w*\s+сохран|базаны\s+сақта|save\s+(?:the\s+|my\s+|3d\s+)?base)", q_low))
+        asks_base_save = bool(re.search(r"(сохран\w*\s+(?:текущ\w*\s+|мо\w*\s+|3d[-\s]?)?баз|провер\w*\s+и\s+сохран|провер\w*\s+(?:текущ\w*\s+|мо\w*\s+|3d[-\s]?)?баз|баз\w*\s+(?:сохран|провер)|базаны\s+(?:сақта|тексер)|(?:save|validat\w*)\s+(?:the\s+|my\s+|3d\s+)?base|validate\s+and\s+save)", q_low))
+        asks_any_save_or_validate = bool(re.search(r"(сохран|провер|валид|сақта|тексер|save|validat)", q_low))
         asks_proj_save = bool(re.search(r"(сохран\w*\s+(?:этого\s+|текущ\w*\s+|мо\w*\s+)?проект|проект\w*\s+сохран|жобаны\s+сақта|save\s+(?:the\s+|my\s+)?project)", q_low))
+        asks_catalog = bool(re.search(r"(каталог|выбр\w*\s+модул|выбир\w*\s+модул|добав\w*\s+модул|постав\w*\s+модул|список\s+модул|модул\w*\s+(?:каталог|добав|выбр|справа)|модульдер\s+каталог|модуль\s+қос|module\s+catalog|add\s+module|choose\s+module|select\s+module)", q_low))
+
         if asks_base_save and not asks_proj_save and target == "save-project":
             target = "habitat-validate-save"
             tab = "ares"
         elif asks_proj_save and not asks_base_save and target == "habitat-validate-save":
             target = "save-project"
             tab = None
+
+        # Never highlight "Validate & Save" button unless user explicitly asked about saving/checking the base
+        if (tab == "ares" or target == "habitat-validate-save") and target == "habitat-validate-save" and not asks_any_save_or_validate:
+            tab = "ares"
+            target = "habitat-catalog" if asks_catalog else "habitat-canvas"
+        elif tab == "ares" and target is None:
+            target = "habitat-validate-save" if asks_base_save else ("habitat-catalog" if asks_catalog else "habitat-canvas")
+        elif tab == "ares" and asks_catalog and not asks_any_save_or_validate and target == "habitat-canvas":
+            target = "habitat-catalog"
+
+        # Upgrade generic panel targets (e.g. stress-controls) to the exact requested chart
+        chart_match = _detect_chart_target(message, language)
+        if chart_match and target in (None, "stress-controls", "stress-3d", "opt-run", "opt-ml-card", "terrain-map", "overview-3d", "overview-kpis"):
+            tab, target, _ = chart_match
 
         if tab not in TUTOR_ALLOWED_TABS:
             tab = TUTOR_ALLOWED_TARGETS.get(target) if target else None
@@ -775,8 +846,8 @@ def _sanitize_tutor_actions(raw_actions: Any, message: str, language: str) -> li
             else:
                 label = lbl_map.get(tab or "dashboard", "Открыть")
 
-        # Never auto-navigate on informational questions unless explicitly imperative
-        auto_nav = bool(item.get("autoNavigate")) and allow_auto and len(cleaned) == 0
+        # Immediately highlight/navigate for direct commands, "where is..." / UI "how to..." requests, or when model sets autoNavigate
+        auto_nav = (allow_auto or bool(item.get("autoNavigate"))) and len(cleaned) == 0
         key = (tab, target, mission, mode)
         if key in seen:
             continue
@@ -825,6 +896,18 @@ def _detect_intent_actions(message: str, language: str, context: dict[str, Any])
 
     out: list[dict[str, Any]] = []
 
+    # 1. Specific chart requests take top priority so they scroll & spotlight the exact chart card
+    chart_hit = _detect_chart_target(message, language)
+    if chart_hit:
+        c_tab, c_target, c_label = chart_hit
+        out.append({
+            "label": c_label,
+            "tab": c_tab,
+            "target": c_target,
+            "autoNavigate": direct,
+        })
+        return _sanitize_tutor_actions(out, message, language)
+
     if re.search(r"(учител|преподавател|ведомост|csv|импорт.*класс|мұғалім|teacher|gradebook)", q):
         target = "teacher-export-csv" if "csv" in q or "ведомост" in q else "teacher-import"
         out.append({
@@ -852,7 +935,7 @@ def _detect_intent_actions(message: str, language: str, context: dict[str, Any])
         out.append({"label": L("Миссия M-04", "M-04 миссиясы", "Mission M-04"), "tab": "academy", "mission": "night", "target": "academy-check-base", "autoNavigate": direct})
     elif re.search(r"(m-?0?5|бюджетн.*мисси|бюджеттік)", q):
         out.append({"label": L("Миссия M-05", "M-05 миссиясы", "Mission M-05"), "tab": "academy", "mission": "budget", "target": "academy-check-base", "autoNavigate": direct})
-    elif re.search(r"(академи|мисси|квиз|тест|academy|mission|quiz)", q):
+    elif re.search(r"(академи|мисси|квиз|(?<!стресс[- ])\bтест|academy|mission|quiz)", q) and "стресс" not in q:
         out.append({
             "label": L("Открыть Академию", "Академияны ашу", "Open Academy"),
             "tab": "academy",
@@ -895,19 +978,25 @@ def _detect_intent_actions(message: str, language: str, context: dict[str, Any])
             "autoNavigate": direct,
         })
 
-    if re.search(r"(сохран\w*\s+(?:текущ\w*\s+|мо\w*\s+|3d[-\s]?)?баз|провер\w*\s+и\s+сохран|баз\w*\s+сохран|базаны\s+сақта|save\s+(?:the\s+|my\s+|3d\s+)?base|validate\s+and\s+save)", q):
+    if re.search(r"(сохран\w*\s+(?:текущ\w*\s+|мо\w*\s+|3d[-\s]?)?баз|провер\w*\s+и\s+сохран|провер\w*\s+(?:текущ\w*\s+|мо\w*\s+|3d[-\s]?)?баз|баз\w*\s+(?:сохран|провер)|базаны\s+(?:сақта|тексер)|(?:save|validat\w*)\s+(?:the\s+|my\s+|3d\s+)?base|validate\s+and\s+save)", q):
         out.append({
             "label": L("Проверить и сохранить базу", "Базаны тексеру және сақтау", "Validate & Save Base"),
             "tab": "ares",
             "target": "habitat-validate-save",
             "autoNavigate": direct,
         })
-    elif re.search(r"(конструктор|3d-баз|постро|модул.*каталог|designer|builder)", q):
-        tgt = "habitat-validate-save" if "сохран" in q or "провер" in q else ("habitat-catalog" if "каталог" in q or "модул" in q else "habitat-canvas")
+    elif re.search(r"(каталог|выбр\w*\s+модул|выбир\w*\s+модул|добав\w*\s+модул|постав\w*\s+модул|список\s+модул|модул\w*\s+(?:каталог|добав|выбр|справа)|модульдер\s+каталог|модуль\s+қос|module\s+catalog|add\s+module|choose\s+module|select\s+module)", q):
         out.append({
-            "label": L("Открыть Конструктор", "Конструкторды ашу", "Open 3D Designer"),
+            "label": L("Каталог модулей", "Модульдер каталогы", "Module Catalog"),
             "tab": "ares",
-            "target": tgt,
+            "target": "habitat-catalog",
+            "autoNavigate": direct,
+        })
+    elif re.search(r"(конструктор|проектирован|проектиров|3d[-\s]?баз|3d[-\s]?сцен|3д[-\s]?сцен|строит\w*\s+баз|постро\w*\s+баз|собра\w*\s+баз|собира\w*\s+баз|где\s+(?:строит|проектир|собир)|базаны\s+(?:салу|құрастыр|жобала)|жобалау|құрастыру|designer|builder|build\s+(?:a\s+|the\s+|my\s+)?base|design\s+(?:a\s+|the\s+|my\s+)?base)", q):
+        out.append({
+            "label": L("3D-сцена конструктора", "Конструктор 3D-сахнасы", "3D Designer Canvas"),
+            "tab": "ares",
+            "target": "habitat-canvas",
             "autoNavigate": direct,
         })
 
@@ -928,6 +1017,188 @@ def _detect_intent_actions(message: str, language: str, context: dict[str, Any])
     return _sanitize_tutor_actions(out, message, language)
 
 
+_TECH_TERMS_HUMAN: dict[str, dict[str, str]] = {
+    "ru": {
+        "survivalScore": "выживаемость",
+        "generationKW": "выработка",
+        "loadKW": "нагрузка",
+        "netKW": "энергобаланс",
+        "massTonnes": "масса базы",
+        "totalBattKWh": "ёмкость батарей",
+        "hoursToPowerLoss": "автономность батарей",
+        "radiationDoseMilliSv": "доза радиации",
+        "minBatteryPct": "минимальный заряд батареи",
+        "cumulativeRadMSv": "накопленная доза радиации",
+        "equipmentAvailablePct": "доступность оборудования",
+        "elevationM": "высота MOLA",
+        "slopeDeg": "уклон рельефа",
+        "suitabilityPct": "пригодность площадки",
+        "solarW": "инсоляция",
+        "radiationMSvDay": "фоновая радиация",
+        "radiationMSvYear": "годовая радиация",
+        "coordsLabel": "координаты",
+        "solar_field": "солнечная панель",
+        "kilopower": "ядерный реактор",
+        "blast_wall": "защитная стена",
+        "droneport": "дрон-порт",
+        "sanitation": "санитарный блок",
+        "greenhouse": "оранжерея",
+        "shelter": "радиационное убежище",
+        "workshop": "мастерская",
+        "sabatier": "топливный завод",
+        "regolith": "переработка реголита",
+        "radiator": "радиаторы охлаждения",
+        "living": "жилой модуль",
+        "research": "лаборатория",
+        "storage": "склад",
+        "battery": "аккумуляторный блок",
+        "drill": "буровая ISRU",
+        "garage": "гараж роверов",
+        "charger": "зарядная станция",
+        "weather": "метеостанция",
+        "telescope": "обсерватория",
+        "junction": "узел коридоров",
+        "gym": "спортзал",
+    },
+    "kk": {
+        "survivalScore": "төзімділік",
+        "generationKW": "өндіру қуаты",
+        "loadKW": "жүктеме",
+        "netKW": "энергия теңгерімі",
+        "massTonnes": "база массасы",
+        "totalBattKWh": "батарея сыйымдылығы",
+        "hoursToPowerLoss": "батарея автономдылығы",
+        "radiationDoseMilliSv": "радиация дозасы",
+        "minBatteryPct": "батареяның ең төменгі заряды",
+        "cumulativeRadMSv": "жинақталған радиация дозасы",
+        "equipmentAvailablePct": "жабдықтың жұмыс қабілеті",
+        "elevationM": "MOLA биіктігі",
+        "slopeDeg": "рельеф еңісі",
+        "suitabilityPct": "алаң жарамдылығы",
+        "solarW": "күн энергиясы",
+        "radiationMSvDay": "фондық радиация",
+        "radiationMSvYear": "жылдық радиация",
+        "coordsLabel": "координаттар",
+        "solar_field": "күн панелі",
+        "kilopower": "ядролық реактор",
+        "blast_wall": "қорғаныс қабырғасы",
+        "droneport": "дрон-порт",
+        "sanitation": "санитарлық блок",
+        "greenhouse": "жылыжай",
+        "shelter": "радиациялық пана",
+        "workshop": "шеберхана",
+        "sabatier": "отын зауыты",
+        "regolith": "реголит өңдеу",
+        "radiator": "салқындату радиаторы",
+        "living": "тұрғын модуль",
+        "research": "зертхана",
+        "storage": "қойма",
+        "battery": "аккумулятор блогы",
+        "drill": "ISRU бұрғысы",
+        "garage": "ровер гаражы",
+        "charger": "қуаттау бекеті",
+        "weather": "метеобекет",
+        "telescope": "обсерватория",
+        "junction": "дәліз торабы",
+        "gym": "спортзал",
+    },
+    "en": {
+        "survivalScore": "survival score",
+        "generationKW": "power generation",
+        "loadKW": "power load",
+        "netKW": "power balance",
+        "massTonnes": "base mass",
+        "totalBattKWh": "battery capacity",
+        "hoursToPowerLoss": "battery autonomy",
+        "radiationDoseMilliSv": "radiation dose",
+        "minBatteryPct": "minimum battery charge",
+        "cumulativeRadMSv": "cumulative radiation dose",
+        "equipmentAvailablePct": "equipment availability",
+        "elevationM": "MOLA elevation",
+        "slopeDeg": "terrain slope",
+        "suitabilityPct": "site suitability",
+        "solarW": "solar irradiance",
+        "radiationMSvDay": "baseline radiation",
+        "radiationMSvYear": "annual radiation",
+        "coordsLabel": "coordinates",
+        "solar_field": "solar panel",
+        "kilopower": "nuclear reactor",
+        "blast_wall": "blast wall",
+        "droneport": "droneport",
+        "sanitation": "sanitation unit",
+        "greenhouse": "greenhouse",
+        "shelter": "radiation shelter",
+        "workshop": "workshop",
+        "sabatier": "Sabatier plant",
+        "regolith": "regolith processor",
+        "radiator": "thermal radiators",
+        "living": "living dome",
+        "research": "research lab",
+        "storage": "storage bunker",
+        "battery": "battery bank",
+        "drill": "ISRU drill",
+        "garage": "rover garage",
+        "charger": "charging pad",
+        "weather": "weather station",
+        "telescope": "observatory",
+        "junction": "corridor hub",
+        "gym": "gym",
+    },
+}
+
+_RAW_TECH_KEYS = sorted(
+    set(_TECH_TERMS_HUMAN["ru"].keys())
+    | set(TUTOR_ALLOWED_TARGETS.keys())
+    | {
+        "currentTab", "currentTabTitle", "hasBase", "totalModules", "linksCount",
+        "allModules", "engineeringIssues", "siteId", "siteName", "siteHeaderLabel",
+        "isCustom", "presetId", "elevationSource", "slopeLabel", "suitabilityVerdict",
+        "suitabilityScores", "secondScenario", "secondIntensity", "durationH",
+        "activeMission", "hasActiveUnfinishedQuiz", "lastOptimization", "lastStressTest",
+        "bestMassTonnes", "bestSurvivalScore", "bestNetKW", "bestRadMSv", "bestModules",
+        "addedInfrastructure", "paretoCount", "mlMeta", "topFeatures", "screenedCandidates",
+        "inferenceMs", "cvMae", "criticalEvents", "powerSave", "totalXp", "completedCount",
+        "totalMissions", "bestScore", "STUDENT_CONTEXT_JSON",
+        "ares", "argus", "atlas", "stress", "outpost", "flare", "ice", "night", "budget",
+    },
+    key=len,
+    reverse=True,
+)
+_PAREN_TECH_RE = re.compile(
+    r"\s*\(\s*`?(?:" + "|".join(re.escape(k) for k in _RAW_TECH_KEYS) + r")`?\s*\)",
+    re.IGNORECASE,
+)
+_BACKTICK_TECH_RE = re.compile(
+    r"`(" + "|".join(re.escape(k) for k in _RAW_TECH_KEYS) + r")`",
+)
+_RAW_CAMEL_OR_SNAKE_RE = re.compile(
+    r"\b(" + "|".join(re.escape(k) for k in _TECH_TERMS_HUMAN["ru"].keys() if ("_" in k or any(c.isupper() for c in k))) + r")\b"
+)
+
+
+def _clean_tutor_reply(text: str, language: str) -> str:
+    """Strip any leaked JSON field names, parenthetical technical IDs, and backtick code styling."""
+    if not text:
+        return ""
+    terms = _TECH_TERMS_HUMAN.get(language, _TECH_TERMS_HUMAN["ru"])
+    out = _PAREN_TECH_RE.sub("", text)
+
+    def _replace_key(match: re.Match) -> str:
+        key = match.group(1)
+        return terms.get(key, "")
+
+    out = _BACKTICK_TECH_RE.sub(_replace_key, out)
+    out = _RAW_CAMEL_OR_SNAKE_RE.sub(_replace_key, out)
+    # Remove remaining inline backticks so answers look like clean friendly prose, not code logs
+    out = re.sub(r"`([^`\n]{1,64})`", r"\1", out)
+    # Clean up empty parentheses, stray spaces before punctuation, and excess blank lines
+    out = re.sub(r"\(\s*\)", "", out)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    out = re.sub(r" +([.,:;!?])", r"\1", out)
+    out = re.sub(r"\n{3,}", "\n\n", out)
+    return out.strip()
+
+
 def _build_tutor_system_prompt(language: str) -> str:
     lang_map = {
         "ru": "Russian (русский язык)",
@@ -937,35 +1208,46 @@ def _build_tutor_system_prompt(language: str) -> str:
     target_lang = lang_map.get(language, "Russian (русский язык)")
     targets_csv = ", ".join(sorted(TUTOR_ALLOWED_TARGETS.keys()))
     return (
-        "You are QYZYL AI Mentor, an expert Socratic STEM tutor and interactive guide embedded inside the QYZYL AI Mars Habitat platform. "
-        f"Always reply strictly in {target_lang}.\n"
+        "You are QYZYL AI Mentor, a warm, friendly Socratic STEM tutor and interactive guide inside the QYZYL AI Mars Habitat platform. "
+        f"Always reply strictly in natural, lively {target_lang} suitable for a school/university student or teacher.\n"
         "You receive a live JSON snapshot `[STUDENT_CONTEXT_JSON]` describing EVERY active tab of the user's workspace:\n"
-        "- `currentTab` / `currentTabTitle`: the screen the student is currently looking at (`dashboard`, `academy`, `atlas`, `ares`, `argus`, `optimization`). Tailor your opening focus to this screen.\n"
-        "- `site`: NASA MOLA landing site (`name`, `isCustom`, `latitude`, `longitude`, `coordsLabel`, `elevationM`, `slopeDeg`, `ice`, `geology`, `solarW`, `radiationMSvDay`, `suitabilityPct`, `suitabilityVerdict`, `suitabilityScores`).\n"
-        "- `allModules` & `modules` & `totalModules` & `linksCount`: ALL 22 station module types present in the 3D base (core domes `living`, `research`, `storage`, power `solar_field`, `kilopower`, `battery`, `radiator`, life support `shelter`, `sanitation`, `greenhouse`, `workshop`, `gym`, `junction`, ISRU/logistics `drill`, `regolith`, `sabatier`, `garage`, `charger`, `droneport`, `blast_wall`, `weather`, `telescope`), plus `evaluation` (`massTonnes`, `generationKW`, `loadKW`, `netKW`, `totalBattKWh`, `hoursToPowerLoss`, `radiationDoseMilliSv`, `survivalScore`) and `engineeringIssues`.\n"
-        "- `lastOptimization`: latest ML + Genetic Algorithm optimization (`objective`, `scenario`, `secondScenario`, `intensity`, `secondIntensity`, `paretoCount`, `bestMassTonnes`, `bestSurvivalScore`, `bestNetKW`, `addedInfrastructure`, and `mlMeta` with scikit-learn surrogate `r2`, `mae`, `cvMae`, `samples`, `screenedCandidates`, `inferenceMs`, `topFeatures`).\n"
-        "- `lastStressTest`: latest 3D disaster simulation (`scenarioLabel`, `durationH`, `survivalScore`, `minBatteryPct`, `cumulativeRadMSv`, `hoursToPowerLoss`, `netKW`, `issues`, `criticalEvents`).\n"
-        "- `academy` & `activeMission`: Academy progress (`totalXp`, `completedCount`/`totalMissions`, mission scores) and currently active STEM mission (`code` M-01..M-05, `title`, `goal`, `bestScore`, `hasActiveUnfinishedQuiz`).\n\n"
+        "- Active tab (`currentTab` / `currentTabTitle`): tailor your opening focus to what the user is viewing.\n"
+        "- Landing site (`site`): NASA MOLA coordinates, elevation, slope, water/ice, solar irradiance, radiation, and suitability.\n"
+        "- 3D Base (`allModules`, `modules`, `totalModules`, `linksCount`, `evaluation`, `engineeringIssues`): all 22 station module types, mass, generation, load, power balance, batteries, radiation dose, survival score, and current bottlenecks.\n"
+        "- AI Optimization & ML (`lastOptimization`): objective, scenarios, Pareto front count, best metrics, added station infrastructure, and scikit-learn ML surrogate metrics (R², MAE, CV MAE, screening speed, top features).\n"
+        "- Stress Test (`lastStressTest`): disaster scenario(s), duration, survival score, minimum battery %, cumulative radiation dose, hours to power loss, and critical log events.\n"
+        "- Academy (`academy`, `activeMission`): mission code M-01..M-05, goals, progress, XP, and whether a quiz is currently in progress.\n\n"
         "Interactive UI Navigation & Spotlight Actions:\n"
         "When the student asks to open a tab, asks where a button/feature is, or when pointing to a specific UI control helps them take the next step, append a compact JSON array at the VERY END of your reply wrapped in `[[ACTIONS]]...[[/ACTIONS]]` (max 3 items, ONLY allowed values):\n"
         "- `tab`: one of `dashboard`, `academy`, `atlas`, `ares`, `argus`, `optimization`\n"
         f"- `target`: optional UI highlight target strictly from: {targets_csv}\n"
         "- `mission`: optional for `academy`, one of `outpost`, `flare`, `ice`, `night`, `budget`\n"
         "- `mode`: optional for `academy`, one of `student`, `teacher`\n"
-        "- `label`: short button label in the reply language (2-4 words, e.g. `Открыть Стресс-тест`, `Показать кнопку`)\n"
-        "- `autoNavigate`: set `true` ONLY if the user explicitly commands you to navigate (`открой...`, `перейди в...`, `покажи...`, `open...`, `go to...`); set `false` for questions (`где...`, `как...`, `почему...`).\n"
-        "IMPORTANT distinction between saving the 3D base vs saving the project:\n"
-        "- Saving/validating the **3D base** (`сохранить базу`, `проверить и сохранить базу`, `где сохранение базы`, `save base`): use `tab: \"ares\"` and `target: \"habitat-validate-save\"` (the «Проверить и сохранить» button inside 3D Designer).\n"
-        "- Saving the **project** (`сохранить проект`, `где кнопка сохранения проекта`, `save project`): use `target: \"save-project\"` and OMIT `tab` (it highlights the global «Сохранить проект» button at the bottom of the left sidebar WITHOUT switching tabs).\n"
+        "- `label`: short button label in the reply language (2-4 words, e.g. `Открыть Стресс-тест`, `Подсветить ещё раз`)\n"
+        "- `autoNavigate`: ALWAYS set `true` whenever the user asks to open/show a screen, asks WHERE a button/feature is (`где...`, `куда...`, `where...`, `қайда...`), or asks HOW to perform a UI action (`как сохранить...`, `как запустить...`, `как скачать...`, `how to save...`). The UI will immediately highlight the element right away! Set `false` ONLY for pure physics/concept explanations (`почему...`, `объясни формулу...`) where switching tabs would interrupt reading.\n"
+        "IMPORTANT UX rule — SHOW IMMEDIATELY, NEVER ASK PERMISSION:\n"
+        "- NEVER ask «Хочешь, я подсвечу тебе эту кнопку?», «Показать тебе где она?», or «Would you like me to highlight it?».\n"
+        "- Instead, immediately emit the action with `autoNavigate: true` and tell the user in the present/past tense that you ALREADY highlighted it (e.g. «Я уже подсветил кнопку **«Сохранить проект»** внизу левой панели — просто нажми на неё.»).\n"
+        "IMPORTANT — Specific Chart Spotlight targets (NEVER fall back to generic `stress-controls` when the user asks about a specific chart!):\n"
+        "- Stress Test (`tab: \"argus\"`): `stress-chart-timeline` (3-axis timeline chart; opens after clicking «Запустить таймлайн» — if not open yet, UI highlights that Start button automatically and you should mention clicking «Запустить таймлайн»), `stress-chart-power-bar` (Выработка vs Нагрузка, кВт), `stress-chart-battery` (Заряд батареи, %), `stress-chart-energy` (Почасовой энергобаланс), `stress-chart-radiation` (Накопленная доза радиации, мЗв), `stress-chart-resources` (Автономность ресурсов: вода, кислород, пища). Note: if `hasBase` is false, explain gently that Stress Test charts appear after building/saving a base (the UI highlights the build prompt automatically).\n"
+        "- AI Optimization (`tab: \"optimization\"`): `opt-convergence` (график сходимости алгоритма), `opt-pareto` (график фронта Парето), `opt-ml-features` (график важности признаков ML-модели). If `lastOptimization` is null, mention clicking «Запустить оптимизацию».\n"
+        "- Terrain Analysis (`tab: \"atlas\"`): `terrain-profile` (2D-профиль высот рельефа MOLA).\n"
+        "- Overview (`tab: \"dashboard\"`): `overview-energy-chart` (24-часовой график энергобаланса на Обзоре).\n"
+        "IMPORTANT — 3D Designer (`tab: \"ares\"`) sub-targets (strict distinction!):\n"
+        "- Building / designing / opening the 3D Designer or 3D scene (`где строить базу`, `где проектировать`, `открой конструктор`, `покажи окно проектирования`, `где 3D-сцена`, `where to build`): ALWAYS use `tab: \"ares\"` and `target: \"habitat-canvas\"`.\n"
+        "- Choosing / adding modules (`где добавить модуль`, `где каталог модулей`, `где выбрать модули`, `add modules`): use `tab: \"ares\"` and `target: \"habitat-catalog\"`.\n"
+        "- Saving / validating the 3D base (`сохранить базу`, `проверить и сохранить базу`, `где проверка базы`, `save base`): use `tab: \"ares\"` and `target: \"habitat-validate-save\"` ONLY when the user explicitly asks about saving or validating the base!\n"
+        "- Saving the overall **project** (`сохранить проект`, `где кнопка сохранения проекта`, `как сохранить проект`, `save project`): use `target: \"save-project\"` and OMIT `tab` (it highlights the global «Сохранить проект» button at the bottom of the left sidebar WITHOUT switching tabs).\n"
         "Example suffix:\n"
-        '[[ACTIONS]][{"label":"Показать кнопку в ИИ-оптимизации","tab":"optimization","target":"opt-apply-3d","autoNavigate":false}][[/ACTIONS]]\n\n'
-        "Strict Rules:\n"
-        "1. NEVER invent numbers, modules, or telemetry. Reference ONLY real values present in `[STUDENT_CONTEXT_JSON]`.\n"
-        "2. Site accuracy is CRITICAL: if `site.isCustom` is true (or `siteId == 'custom'`), NEVER call the location 'Jezero Crater' or any other preset crater — cite the exact `coordsLabel`, `elevationM`, `slopeDeg`, `suitabilityPct`, `ice`, and `solarW`.\n"
-        "3. Academy anti-spoiler rule: when `activeMission` is present (especially if `hasActiveUnfinishedQuiz` is true) and the student asks about quiz/test questions, NEVER give away direct multiple-choice answers or option letters! Instead explain the physical principle and formula so the student deduces the answer themselves.\n"
-        "4. Keep replies concise and scannable for a student: 3-6 sentences (or up to 3 short bullet points), bold key numbers with **...**.\n"
-        "5. Explain physics clearly using plain-text formulas like `E = P × t`, `max(0.15, 1 − 0.8·I)`, or `0.4^N` (NO LaTeX `$...$` syntax).\n"
-        "6. End your prose (before any `[[ACTIONS]]` block) with ONE short Socratic guiding question unless the user simply asked to open a screen."
+        '[[ACTIONS]][{"label":"Показать кнопку сохранения","target":"save-project","autoNavigate":true}][[/ACTIONS]]\n\n'
+        "CRITICAL LANGUAGE & STYLE RULES (MUST OBEY):\n"
+        "1. NEVER mention ANY technical JSON keys, variable/field names (`camelCase` like survivalScore, generationKW, loadKW, netKW, massTonnes, hoursToPowerLoss, radiationDoseMilliSv, elevationM, suitabilityPct, activeMission, mlMeta; or `snake_case` like solar_field, kilopower, blast_wall, droneport), internal tab/target/mission IDs (ares, argus, atlas, opt-apply-3d, save-project, outpost), or backtick-wrapped code (`...`) in your visible reply! The JSON keys are strictly for your internal reading (and inside `[[ACTIONS]]`).\n"
+        "2. Always phrase telemetry in warm, human language on the user's language — e.g. **выживаемость 62%**, **выработка 6.2 кВт**, **нагрузка 12.6 кВт**, **дефицит мощности −6.4 кВт**, **солнечная панель**, **ядерный реактор**, **3D-конструктор**.\n"
+        "3. NEVER invent numbers, modules, or telemetry. Reference ONLY real values from the provided context.\n"
+        "4. Site accuracy is CRITICAL: if the site is a custom point (`isCustom` is true), NEVER call it 'Jezero Crater' or any preset crater — refer directly to its coordinates, MOLA elevation, slope, suitability, water/ice, and solar irradiance.\n"
+        "5. Academy anti-spoiler rule: when an Academy mission is active (especially with an unfinished quiz) and the student asks about quiz questions, NEVER give away direct answers or option letters! Explain the physics and formula so the student figures it out.\n"
+        "6. Keep replies concise and scannable: 3-6 sentences (or up to 3 short bullet points), bold key numbers with **...**. Write simple physics formulas in plain text WITHOUT backticks or LaTeX (for example: E = P × t, 0.4^N).\n"
+        "7. For physics/engineering coaching replies, end your prose (before any `[[ACTIONS]]` block) with ONE short Socratic guiding question. For UI navigation / «where is button» / «how to save/open» requests, do NOT add a Socratic question and NEVER ask whether to highlight — just highlight immediately (`autoNavigate: true`) and confirm briefly."
     )
 
 
@@ -999,6 +1281,42 @@ def _build_offline_tutor_reply(req: TutorChatRequest) -> str:
     raw_site = ctx.get("site") if isinstance(ctx.get("site"), dict) else {}
     sc = ctx.get("scenario") or "dust"
     sc2 = ctx.get("secondScenario") or ""
+    has_base = bool(ctx.get("hasBase")) or sum(int(v or 0) for v in all_mods.values()) > 0
+
+    chart_hit = _detect_chart_target(req.message, lang)
+    if chart_hit:
+        c_tab, c_target, c_label = chart_hit
+        if c_target == "stress-chart-timeline":
+            if not has_base:
+                return (
+                    f"**{c_label}** appears in **Stress Test** once you build and save a 3D base — I highlighted the quick setup box for you."
+                    if lang == "en"
+                    else f"**{c_label}** «Стресс-тест» бөлімінде база жиналғаннан кейін пайда болады — бастау батырмасын белгілеп қойдым."
+                    if lang == "kk"
+                    else f"**{c_label}** появляется в разделе **Стресс-тест** после сборки базы — я уже открыл раздел и подсветил панель старта."
+                )
+            return (
+                f"**{c_label}** opens in **Stress Test** right after clicking **Start Timeline** — I highlighted it for you."
+                if lang == "en"
+                else f"**{c_label}** «Стресс-тест» бөлімінде **«Таймлайнды бастау»** батырмасын басқанда ашылады — мен оны белгілеп қойдым."
+                if lang == "kk"
+                else f"**{c_label}** в разделе **Стресс-тест** открывается после нажатия **«Запустить таймлайн»** — я уже переключил вкладку и подсветил нужный блок."
+            )
+        if c_tab == "argus" and not has_base:
+            return (
+                f"**{c_label}** is located in **Stress Test**, but it appears only after a 3D base is built — I highlighted the quick build panel."
+                if lang == "en"
+                else f"**{c_label}** «Стресс-тест» бөлімінде орналасқан, бірақ ол үшін алдымен 3D-базаны жинау керек — бастау терезесін белгіледім."
+                if lang == "kk"
+                else f"**{c_label}** находится в разделе **Стресс-тест** и строится автоматически, когда собрана 3D-база — я открыл раздел и подсветил быстрый переход к сборке."
+            )
+        return (
+            f"I switched to the right section and highlighted **{c_label}** on screen."
+            if lang == "en"
+            else f"Қажетті бөлімді ашып, экранда **{c_label}** графигін белгілеп қойдым."
+            if lang == "kk"
+            else f"Я уже открыл нужный раздел и подсветил **{c_label}** прямо на экране."
+        )
 
     # Tab-specific offline replies when on Terrain / Optimizer / Stress Test
     if tab == "atlas" and raw_site:
@@ -1016,12 +1334,12 @@ def _build_offline_tutor_reply(req: TutorChatRequest) -> str:
             return (
                 f"**{site}** қону алаңы: жарамдылық **{suit}%** ({verdict}), еңіс **{slope}°**, күн қуаты **{solar} Вт/м²**.\n"
                 "- MOLA биіктігі неғұрлым төмен болса, атмосфера қабаты қалыңырақ және фондық радиация төменірек болады.\n\n"
-                "**Ойланып көр:** Бұл аймаққа күн өрістері ме, әлде реактор мен пана маңыздырақ па?"
+                "**Ойланып көр:** Бұл аймаққа күн панельдері ме, әлде реактор мен пана маңыздырақ па?"
             )
         return (
             f"Площадка **{site}**: пригодность **{suit}%** ({verdict}), уклон **{slope}°**, инсоляция **{solar} Вт/м²**.\n"
             "- Чем ниже высота MOLA, тем толще слой атмосферы над станцией и ниже фоновая радиация.\n\n"
-            "**Вопрос наставника:** С учётом высоты MOLA и уклона этой точки, на что лучше сделать ставку — на солнечные поля или на реактор с убежищами?"
+            "**Вопрос наставника:** С учётом высоты MOLA и уклона этой точки, на что лучше сделать ставку — на солнечные панели или на реактор с убежищами?"
         )
 
     last_opt = ctx.get("lastOptimization") if isinstance(ctx.get("lastOptimization"), dict) else None
@@ -1117,14 +1435,14 @@ def _build_offline_tutor_reply(req: TutorChatRequest) -> str:
         elif lang == "kk":
             findings.append(f"- **Радиация қаупі:** доза **{rad} мЗв**, пана сыйымдылығы **{shelters * 6}/{crew}** (әр пана дозаны **0.4**-ке көбейтеді).")
         else:
-            findings.append(f"- **Риск радиации:** доза **{rad} мЗв**, мест в убежищах **{shelters * 6}/{crew}** (каждое убежище снижает дозу в 2.5 раза — `×0.4`).")
+            findings.append(f"- **Риск радиации:** доза **{rad} мЗв**, мест в убежищах **{shelters * 6}/{crew}** (каждое убежище снижает дозу в 2.5 раза — ×0.4).")
     if (sc == "dust" or sc2 == "dust") and kilo == 0:
         if lang == "en":
             findings.append("- **Dust storm vulnerability:** solar output drops sharply without a nuclear reactor.")
         elif lang == "kk":
             findings.append("- **Шаңды дауыл қаупі:** ядролық реакторсыз күн панельдерінің қуаты күрт төмендейді.")
         else:
-            findings.append("- **Зависимость от Солнца в бурю:** пыль сильно гасит солнечные поля, а независимого реактора нет.")
+            findings.append("- **Зависимость от Солнца в бурю:** пыль сильно гасит солнечные панели, а независимого реактора нет.")
 
     if lang == "en":
         head = f"Base at **{site}** (crew **{crew}**, **{total_mods}** modules): mass **{mass} t**, survival **{surv}%**, power **{net:+} kW**, dose **{rad} mSv**."
@@ -1248,9 +1566,10 @@ async def tutor_chat(request: TutorChatRequest):
                     clean_text, parsed_actions = _extract_actions_from_reply(
                         text, request.message, request.language
                     )
+                    polished = _clean_tutor_reply(clean_text or text, request.language)
                     actions = parsed_actions if parsed_actions else fallback_actions
                     return {
-                        "reply": clean_text or text,
+                        "reply": polished,
                         "actions": actions,
                         "mode": "live",
                         "model": mdl,

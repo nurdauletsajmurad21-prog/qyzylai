@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
   Activity,
-  ArrowRight,
   ArrowUp,
   Atom,
   Box,
   Brain,
   Compass,
-  Crosshair,
   GraduationCap,
   Home,
   MapPin,
@@ -29,7 +27,6 @@ import { detectLocalTutorActions } from '@/lib/tutor-spotlight';
 interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
-  actions?: TutorAction[];
 }
 
 interface AiTutorDrawerProps {
@@ -340,7 +337,7 @@ export function AiTutorDrawer({
     }
 
     setLoading(false);
-    setMessages((prev) => [...prev, { role: 'assistant', text: reply, actions }]);
+    setMessages((prev) => [...prev, { role: 'assistant', text: reply }]);
 
     const autoAct = actions.find((a) => a.autoNavigate);
     if (autoAct) {
@@ -566,26 +563,6 @@ export function AiTutorDrawer({
                   >
                     <MarkdownMessage text={m.text} />
                   </div>
-                  {m.role === 'assistant' && m.actions && m.actions.length > 0 && (
-                    <div className="mt-2 flex max-w-[92%] flex-wrap gap-1.5">
-                      {m.actions.map((act, aIdx) => (
-                        <button
-                          key={`${act.label}-${aIdx}`}
-                          type="button"
-                          onClick={() => onExecuteAction(act, false)}
-                          className={`${
-                            aIdx === 0 ? 'lg-btn-accent' : 'lg-btn'
-                          } h-8 rounded-full px-3.5 text-[11.5px]`}
-                        >
-                          {act.target && !act.tab ? (
-                            <Crosshair className="relative z-10 size-3.5" />
-                          ) : null}
-                          <span className="relative z-10">{act.label}</span>
-                          <ArrowRight className="relative z-10 size-3.5" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               ))}
               {loading && (

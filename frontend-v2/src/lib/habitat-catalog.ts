@@ -84,7 +84,7 @@ export const EXTRA_CATEGORIES: ModuleCategory[] = [
         id: 'solar_field',
         color: '#0ea5e9',
         radius: 2.0,
-        name: { ru: 'Солнечное поле', kk: 'Күн өрісі', en: 'Solar Array' },
+        name: { ru: 'Солнечная панель', kk: 'Күн панелі', en: 'Solar Panel' },
         cap: { ru: '+12 кВт днём · 2.5 т', kk: '+12 кВт күндіз · 2.5 т', en: '+12 kW day · 2.5 t' },
         desc: {
           ru: 'Солнечные панели: основной источник энергии днём, чувствительны к пылевым бурям.',
@@ -476,10 +476,10 @@ export function validateHabitatBase(base: SavedBase | null, locale: Locale): str
   if (!hasExtra('solar_field') && !hasExtra('kilopower')) {
     errors.push(
       locale === 'en'
-        ? 'No power source (add a Solar Array or Reactor).'
+        ? 'No power source (add a Solar Panel or Reactor).'
         : locale === 'kk'
-          ? 'Энергия көзі жоқ (Күн өрісін немесе Реактор қосыңыз).'
-          : 'Нет источника питания (добавьте Солнечное поле или Реактор).'
+          ? 'Энергия көзі жоқ (Күн панелін немесе Реактор қосыңыз).'
+          : 'Нет источника питания (добавьте Солнечную панель или Реактор).'
     );
   }
   if (
@@ -618,7 +618,10 @@ export interface HabitatUiCopy {
   modalErrDesc: string;
   modalOkBtn: string;
   emptyHint: string;
+  emptyMissionHint: (code: string) => string;
   btnOpenAiOpt: string;
+  btnAskHint: string;
+  btnToMission: string;
 }
 
 export const HABITAT_UI: Record<Locale, HabitatUiCopy> = {
@@ -670,7 +673,11 @@ export const HABITAT_UI: Record<Locale, HabitatUiCopy> = {
     modalErrDesc: 'Подключите недостающие системы (изменения на сцене всё равно синхронизированы):',
     modalOkBtn: 'Понятно',
     emptyHint: 'Сцена пуста — добавьте модули справа, выберите пресет или соберите базу в ИИ-оптимизации.',
+    emptyMissionHint: (code) =>
+      `Активна миссия ${code}: соберите базу вручную из каталога модулей справа, чтобы честно выполнить практическое задание.`,
     btnOpenAiOpt: 'Собрать с ИИ',
+    btnAskHint: 'Попросить подсказку',
+    btnToMission: 'К условиям миссии',
   },
   kk: {
     crew: 'Экипаж',
@@ -720,7 +727,11 @@ export const HABITAT_UI: Record<Locale, HabitatUiCopy> = {
     modalErrDesc: 'Жетіспейтін жүйелерді қосыңыз (сахнадағы өзгерістер сақталды):',
     modalOkBtn: 'Түсінікті',
     emptyHint: 'Сахна бос — оң жақтан модуль қосыңыз, пресет таңдаңыз немесе AI-оңтайландырумен жинаңыз.',
+    emptyMissionHint: (code) =>
+      `${code} миссиясы белсенді: практикалық тапсырманы адал орындау үшін базаны оң жақтағы каталогтан қолмен құрастырыңыз.`,
     btnOpenAiOpt: 'ЖИ-мен құрастыру',
+    btnAskHint: 'Кеңес сұрау',
+    btnToMission: 'Миссия шарттарына',
   },
   en: {
     crew: 'Crew',
@@ -770,6 +781,10 @@ export const HABITAT_UI: Record<Locale, HabitatUiCopy> = {
     modalErrDesc: 'Connect the missing items below (your layout edits remain synced):',
     modalOkBtn: 'Got it',
     emptyHint: 'Empty canvas — spawn modules on the right, pick a preset, or generate with AI Optimization.',
+    emptyMissionHint: (code) =>
+      `Mission ${code} active: assemble your habitat manually from the module catalog on the right to complete the hands-on challenge.`,
     btnOpenAiOpt: 'Build with AI',
+    btnAskHint: 'Ask for a Hint',
+    btnToMission: 'Mission Brief',
   },
 };

@@ -126,9 +126,11 @@ export function App() {
 
       if (action.target) {
         highlightTutorTarget(action.target, {
-          durationMs: 3400,
+          durationMs: 4500,
           onFound: (_el, overlapsRightDrawer) => {
-            if (isAuto || overlapsRightDrawer) {
+            // Keep the chat drawer open if the highlighted element is already clearly visible;
+            // only close the drawer when the element sits underneath it on the right side.
+            if (overlapsRightDrawer) {
               setTutorOpen(false);
             }
           },
@@ -216,6 +218,7 @@ export function App() {
                   context={context}
                   onNavigate={navigate}
                   onBaseChange={() => refreshContext()}
+                  onOpenTutor={() => setTutorOpen(true)}
                   onToast={showToast}
                 />
               ) : route === 'argus' ? (
@@ -234,6 +237,7 @@ export function App() {
                   onNavigate={navigate}
                   onBackendStatus={(online) => setApiOnline(online)}
                   onContextChange={() => refreshContext()}
+                  onOpenTutor={() => setTutorOpen(true)}
                   onBaseApplied={(msg) => {
                     refreshContext();
                     showToast(msg);

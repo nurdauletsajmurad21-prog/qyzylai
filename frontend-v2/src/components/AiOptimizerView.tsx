@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Chart from 'chart.js/auto';
 import {
+  AlertTriangle,
   ArrowRight,
   Brain,
   CheckCircle2,
@@ -45,6 +46,7 @@ interface AiOptimizerViewProps {
   onBaseApplied: (toastMessage: string) => void;
   onBackendStatus: (online: boolean) => void;
   onContextChange?: () => void;
+  onOpenTutor?: () => void;
   onNavigate: (route: RouteId) => void;
 }
 
@@ -60,7 +62,7 @@ const FEATURE_LABELS: Record<Locale, Record<string, string>> = {
   ru: {
     crew: 'Численность экипажа',
     living: 'Жилые модули',
-    solar_field: 'Солнечные поля',
+    solar_field: 'Солнечные панели',
     kilopower: 'Ядерные реакторы',
     battery: 'Аккумуляторы',
     shelter: 'Радиац. убежища',
@@ -80,7 +82,7 @@ const FEATURE_LABELS: Record<Locale, Record<string, string>> = {
   kk: {
     crew: 'Экипаж саны',
     living: 'Тұрғын модульдер',
-    solar_field: 'Күн өрістері',
+    solar_field: 'Күн панельдері',
     kilopower: 'Ядролық реакторлар',
     battery: 'Аккумуляторлар',
     shelter: 'Радиациялық пана',
@@ -100,7 +102,7 @@ const FEATURE_LABELS: Record<Locale, Record<string, string>> = {
   en: {
     crew: 'Crew Size',
     living: 'Living Modules',
-    solar_field: 'Solar Fields',
+    solar_field: 'Solar Panels',
     kilopower: 'Nuclear Reactors',
     battery: 'Battery Banks',
     shelter: 'Radiation Shelters',
@@ -195,6 +197,16 @@ const OPT_COPY = {
     applyHint:
       'Сохранит зональную 3D-раскладку (шаг 9 м, выделенная зона реакторов и дрон-порта без наложений) и сразу обновит «Обзор» и «Конструктор».',
     appliedToast: 'Оптимальная база ИИ применена в 3D-хранилище',
+    appliedMissionClearedToast: (code: string) =>
+      `База ИИ применена в 3D · активная миссия ${code} снята`,
+    missionWarnTitle: (code: string) => `Активна миссия ${code} — режим ручной сборки`,
+    missionWarnDesc:
+      'Авто-сборка перезапишет вашу 3D-базу и отменит честное ручное прохождение миссии. Изучите Парето-фронт и соберите конфигурацию вручную в Конструкторе.',
+    missionConfirmTitle: (code: string) =>
+      `Применить решение ИИ и отменить активную миссию ${code}?`,
+    missionConfirmYes: 'Да, применить (снять миссию)',
+    missionConfirmCancel: 'Отмена',
+    askHintBtn: 'Попросить подсказку',
     openOverview: 'Открыть 3D-обзор',
     unitT: 'т',
     unitKW: 'кВт',
@@ -277,6 +289,16 @@ const OPT_COPY = {
     applyHint:
       'Аймақтық 3D-орналасуды (9 м қадам, реакторлар мен дрон-порттың бөлек аймақтары) сақтап, «Шолу» мен «Конструкторды» бірден жаңартады.',
     appliedToast: 'Оптималды ЖИ базасы 3D-қоймаға қолданылды',
+    appliedMissionClearedToast: (code: string) =>
+      `ЖИ базасы 3D-ге қолданылды · ${code} белсенді миссиясы алынды`,
+    missionWarnTitle: (code: string) => `${code} миссиясы белсенді — қолмен құрастыру режимі`,
+    missionWarnDesc:
+      'Авто-құрастыру 3D-базаңызды ауыстырып, миссияны дербес орындауды тоқтатады. Парето-фронтты зерттеп, базаны Конструкторда қолмен жинаған дұрыс.',
+    missionConfirmTitle: (code: string) =>
+      `ЖИ шешімін қолданып, ${code} белсенді миссиясын тоқтату керек пе?`,
+    missionConfirmYes: 'Иә, қолдану (миссияны алу)',
+    missionConfirmCancel: 'Болдырмау',
+    askHintBtn: 'Кеңес сұрау',
     openOverview: '3D-шолуды ашу',
     unitT: 'т',
     unitKW: 'кВт',
@@ -359,6 +381,16 @@ const OPT_COPY = {
     applyHint:
       'Saves a collision-free 8 m zoned 3D layout to base-store.js and immediately refreshes the 3D preview & KPIs on Overview.',
     appliedToast: 'AI-optimized base applied to 3D store',
+    appliedMissionClearedToast: (code: string) =>
+      `AI base applied to 3D · active mission ${code} cleared`,
+    missionWarnTitle: (code: string) => `Mission ${code} Active — Manual Assembly Mode`,
+    missionWarnDesc:
+      'Auto-applying will overwrite your 3D base and cancel honest hands-on completion of this mission. Study the Pareto front and assemble it manually in the Designer.',
+    missionConfirmTitle: (code: string) =>
+      `Apply AI solution and cancel active mission ${code}?`,
+    missionConfirmYes: 'Yes, apply (clear mission)',
+    missionConfirmCancel: 'Cancel',
+    askHintBtn: 'Ask for a Hint',
     openOverview: 'Open 3D Overview',
     unitT: 't',
     unitKW: 'kW',
@@ -413,6 +445,7 @@ export function AiOptimizerView({
   onBaseApplied,
   onBackendStatus,
   onContextChange,
+  onOpenTutor,
   onNavigate,
 }: AiOptimizerViewProps) {
   const t = OPT_COPY[locale];
@@ -437,6 +470,7 @@ export function AiOptimizerView({
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<OptimizationResult | null>(null);
   const [justApplied, setJustApplied] = useState(false);
+  const [confirmApplyMission, setConfirmApplyMission] = useState(false);
   const [mlStatus, setMlStatus] = useState<MlStatusResponse | null>(null);
 
   const convCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -756,11 +790,37 @@ export function AiOptimizerView({
     };
   }, [result, userEval, t]);
 
+  const commitApplyTo3D = (clearActiveMission: boolean) => {
+    if (!result) return;
+    const prevCode = context.activeMission?.code;
+    if (clearActiveMission) {
+      try {
+        const raw = JSON.parse(localStorage.getItem('qyzyl-academy-v1') || 'null');
+        if (raw && typeof raw === 'object') {
+          raw.activeMission = null;
+          localStorage.setItem('qyzyl-academy-v1', JSON.stringify(raw));
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+    applyOptimizedBaseToStore(result.best_modules, crew, context.siteId);
+    setConfirmApplyMission(false);
+    setJustApplied(true);
+    onBaseApplied(
+      clearActiveMission && prevCode
+        ? t.appliedMissionClearedToast(prevCode)
+        : t.appliedToast
+    );
+  };
+
   const handleApplyTo3D = () => {
     if (!result) return;
-    applyOptimizedBaseToStore(result.best_modules, crew, context.siteId);
-    setJustApplied(true);
-    onBaseApplied(t.appliedToast);
+    if (context.activeMission) {
+      setConfirmApplyMission(true);
+      return;
+    }
+    commitApplyTo3D(false);
   };
 
   const scenarioOptions = SCENARIO_LIST.map((id) => ({ value: id, label: scNames[id] }));
@@ -1130,7 +1190,10 @@ export function AiOptimizerView({
             </div>
 
             {/* Top-6 Feature Importance Horizontal Bars */}
-            <div className="rounded-2xl border border-white/8 bg-black/25 p-3.5">
+            <div
+              data-tutor-target="opt-ml-features"
+              className="rounded-2xl border border-white/8 bg-black/25 p-3.5"
+            >
               <div className="mb-2.5 font-mono text-[10.5px] tracking-wider text-white/50 uppercase">
                 {t.mlFeatTitle}
               </div>
@@ -1169,7 +1232,10 @@ export function AiOptimizerView({
       {result && (
         <>
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <section className="qyzyl-glass-card rounded-3xl p-5">
+            <section
+              data-tutor-target="opt-convergence"
+              className="qyzyl-glass-card rounded-3xl p-5"
+            >
               <div className="mb-3">
                 <h3 className="text-sm font-bold text-[#fff5f2]">{t.convTitle}</h3>
                 <p className="mt-0.5 text-xs text-white/50">{t.convSub(result.generations)}</p>
@@ -1419,12 +1485,67 @@ export function AiOptimizerView({
               </div>
 
               <div className="mt-5 border-t border-white/8 pt-4">
+                {context.activeMission && (
+                  <div className="mb-3.5 rounded-2xl border border-amber-400/35 bg-amber-500/12 p-3.5 text-xs">
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-300" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-amber-200">
+                          {t.missionWarnTitle(context.activeMission.code)}
+                        </div>
+                        <p className="mt-1 text-[11.5px] leading-relaxed text-amber-100/80">
+                          {t.missionWarnDesc}
+                        </p>
+                      </div>
+                    </div>
+
+                    {confirmApplyMission && (
+                      <div className="mt-3 border-t border-amber-400/20 pt-3">
+                        <div className="text-[11.5px] font-semibold text-[#fff5f2]">
+                          {t.missionConfirmTitle(context.activeMission.code)}
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => commitApplyTo3D(true)}
+                            className="lg-btn-accent h-8 rounded-full px-3.5 text-[11.5px]"
+                          >
+                            <span className="relative z-10">{t.missionConfirmYes}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmApplyMission(false)}
+                            className="lg-btn h-8 rounded-full px-3.5 text-[11.5px]"
+                          >
+                            <span className="relative z-10">{t.missionConfirmCancel}</span>
+                          </button>
+                          {onOpenTutor && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmApplyMission(false);
+                                onOpenTutor();
+                              }}
+                              className="lg-btn h-8 rounded-full px-3.5 text-[11.5px]"
+                            >
+                              <Sparkles className="relative z-10 size-3 text-[#FF682D]" />
+                              <span className="relative z-10">{t.askHintBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     data-tutor-target="opt-apply-3d"
                     onClick={handleApplyTo3D}
-                    className="lg-btn-accent h-11 flex-1 rounded-full px-5 text-[13.5px]"
+                    className={`${
+                      context.activeMission ? 'lg-btn' : 'lg-btn-accent'
+                    } h-11 flex-1 rounded-full px-5 text-[13.5px]`}
                   >
                     {justApplied && <CheckCircle2 className="relative z-10 size-4" />}
                     <span className="relative z-10">{t.applyBtn}</span>

@@ -13,7 +13,6 @@ import {
   HelpCircle,
   MapPin,
   Printer,
-  RefreshCw,
   Rocket,
   RotateCcw,
   ShieldAlert,
@@ -91,9 +90,24 @@ export function AcademyView({
 }: AcademyViewProps) {
   const ui = ACADEMY_UI[locale];
   const [role, setRole] = useState<AcademyRole>('student');
-  const [openMissionId, setOpenMissionId] = useState<string | null>(null);
   const [data, setData] = useState<AcademyStoreData>(() => loadAcademyData());
+  const [openMissionId, setOpenMissionId] = useState<string | null>(() => {
+    const initial = loadAcademyData();
+    const candidate =
+      initial.openMissionId !== undefined ? initial.openMissionId : initial.activeMission;
+    return candidate && ACADEMY_MISSIONS.some((m) => m.id === candidate) ? candidate : null;
+  });
   const [teacher, setTeacher] = useState<TeacherStoreState>(() => loadTeacherState());
+
+  const selectOpenMission = (missionId: string | null) => {
+    setOpenMissionId(missionId);
+    setData((prev) => {
+      if (prev.openMissionId === missionId) return prev;
+      const next = { ...prev, openMissionId: missionId };
+      saveAcademyData(next);
+      return next;
+    });
+  };
   const [cleanBase, setCleanBase] = useState(true);
   const [certOpen, setCertOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -112,13 +126,13 @@ export function AcademyView({
       if (!detail) return;
       if (detail.mode === 'teacher') {
         setRole('teacher');
-        setOpenMissionId(null);
+        selectOpenMission(null);
       } else if (detail.mode === 'student') {
         setRole('student');
       }
       if (detail.mission && ACADEMY_MISSIONS.some((m) => m.id === detail.mission)) {
         setRole('student');
-        setOpenMissionId(detail.mission);
+        selectOpenMission(detail.mission);
       }
     };
     window.addEventListener('storage', sync);
@@ -242,6 +256,7 @@ export function AcademyView({
   };
 
   const handleCheckSolution = (mission: AcademyMission) => {
+    const latestBase = readAcademySavedBase();
     setBaseTick((t) => t + 1);
     persistAcademy((prev) => {
       const cur = prev.current[mission.id] || { quiz: {}, checked: false };
@@ -255,6 +270,7 @@ export function AcademyView({
             quizSet,
             checked: true,
             checkedAt: new Date().toISOString(),
+            checkedBaseSavedAt: latestBase?.savedAt ?? null,
           },
         },
       };
@@ -281,25 +297,6 @@ export function AcademyView({
         },
       };
     });
-  };
-
-  const handleRetakeQuiz = (mission: AcademyMission) => {
-    persistAcademy((prev) => {
-      const cur = prev.current[mission.id] || { quiz: {}, checked: true };
-      const prevIndices = Array.isArray(cur.quizSet) ? cur.quizSet.map((x) => x.qIdx) : [];
-      return {
-        ...prev,
-        current: {
-          ...prev.current,
-          [mission.id]: {
-            ...cur,
-            quizSet: generateQuizSet(mission, prevIndices),
-            quiz: {},
-          },
-        },
-      };
-    });
-    onToast(ui.retakeToast);
   };
 
   const handleSaveMissionResult = (mission: AcademyMission, total: number, xpEarned: number) => {
@@ -432,7 +429,7 @@ export function AcademyView({
             value={role}
             onChange={(next) => {
               setRole(next);
-              if (next === 'teacher') setOpenMissionId(null);
+              if (next === 'teacher') selectOpenMission(null);
             }}
             options={[
               { value: 'student', label: ui.modeStudent, icon: <GraduationCap className="size-4" /> },
@@ -463,10 +460,12 @@ export function AcademyView({
       : mission.quiz.slice(0, 3).map((_, i) => ({ qIdx: i, order: [0, 1, 2, 3] }));
     const answers = cur.quiz || {};
     const qp = quizPoints(mission, answers, quizSet);
-    const hasAnyAnswer = quizSet.some((_, slot) => answers[slot] !== undefined);
     const answeredAll = quizSet.every((_, slot) => answers[slot] !== undefined);
+    const hasCheckedCurrentBase = Boolean(
+      cur.checked && (savedBase?.savedAt ?? null) === (cur.checkedBaseSavedAt ?? null)
+    );
 
-    const evalRes = cur.checked && savedBase ? evaluateMission(mission, savedBase) : null;
+    const evalRes = hasCheckedCurrentBase && savedBase ? evaluateMission(mission, savedBase) : null;
     const passedCount = evalRes ? evalRes.items.filter((i) => i.pass).length : 0;
     const inventoryStr = evalRes
       ? Object.entries(evalRes.ev.modules)
@@ -485,7 +484,7 @@ export function AcademyView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setOpenMissionId(null)}
+            onClick={() => selectOpenMission(null)}
             className="lg-btn h-9 rounded-full px-4 text-xs"
           >
             <ArrowLeft className="relative z-10 size-3.5" />
@@ -692,9 +691,9 @@ export function AcademyView({
           </div>
         </section>
 
-        {/* Auto-check Results */}
+        {/* Auto-check Results (shown strictly after clicking Check for the current saved base) */}
         <div ref={resultsRef}>
-          {cur.checked && !savedBase && (
+          {hasCheckedCurrentBase && !savedBase && (
             <section className="qyzyl-glass-card rounded-3xl p-6 text-center">
               <div className="mx-auto grid size-12 place-items-center rounded-2xl border border-[#FF682D]/35 bg-[#FF682D]/15 text-[#FF682D]">
                 <Rocket className="size-6" />
@@ -707,23 +706,15 @@ export function AcademyView({
                 <button
                   type="button"
                   onClick={() => onNavigate('ares')}
-                  className="lg-btn h-10 rounded-full px-5 text-xs"
-                >
-                  <span className="relative z-10">{ui.openDesigner}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('optimization')}
                   className="lg-btn-accent h-10 rounded-full px-5 text-xs"
                 >
-                  <Sparkles className="relative z-10 size-4" />
-                  <span className="relative z-10">{ui.openOptimizer}</span>
+                  <span className="relative z-10">{ui.openDesigner}</span>
                 </button>
               </div>
             </section>
           )}
 
-          {cur.checked && savedBase && evalRes && (
+          {hasCheckedCurrentBase && savedBase && evalRes && (
             <section className="qyzyl-glass-card rounded-3xl p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -846,7 +837,7 @@ export function AcademyView({
         </div>
 
         {/* Randomized 3-of-9 Quiz */}
-        {cur.checked && (
+        {hasCheckedCurrentBase && (
           <section data-tutor-target="academy-quiz" className="qyzyl-glass-card rounded-3xl p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -863,15 +854,11 @@ export function AcademyView({
                 <span className="rounded-full border border-white/15 bg-white/6 px-3 py-1 font-mono text-xs font-bold text-[#fff5f2]">
                   {qp.correct}/{qp.total} · {qp.points}/{QUIZ_POINTS}
                 </span>
-                {hasAnyAnswer && (
-                  <button
-                    type="button"
-                    onClick={() => handleRetakeQuiz(mission)}
-                    className="lg-btn h-9 rounded-full px-4 text-xs"
-                  >
-                    <RefreshCw className="relative z-10 size-3.5 text-[#FF682D]" />
-                    <span className="relative z-10">{ui.retakeBtn}</span>
-                  </button>
+                {answeredAll && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/14 px-3 py-1 text-xs font-semibold text-emerald-300">
+                    <CheckCircle2 className="size-3.5" />
+                    <span>{ui.quizCompletedBadge}</span>
+                  </span>
                 )}
               </div>
             </div>
@@ -937,7 +924,7 @@ export function AcademyView({
         )}
 
         {/* Final Score & Save Result */}
-        {cur.checked && (
+        {hasCheckedCurrentBase && (
           <section className="qyzyl-glass-card rounded-3xl p-6">
             {!savedBase || !answeredAll || !evalRes ? (
               <p className="text-center text-xs text-white/60">
@@ -972,14 +959,6 @@ export function AcademyView({
                     >
                       <Award className="relative z-10 size-4" />
                       <span className="relative z-10">{ui.saveResultBtn}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRetakeQuiz(mission)}
-                      className="lg-btn h-10 rounded-full px-4 text-xs"
-                    >
-                      <RefreshCw className="relative z-10 size-3.5 text-[#FF682D]" />
-                      <span className="relative z-10">{ui.retakeBtn}</span>
                     </button>
                   </div>
 
@@ -1106,7 +1085,7 @@ export function AcademyView({
                 key={m.id}
                 type="button"
                 data-tutor-target={`academy-mission-${m.id}`}
-                onClick={() => setOpenMissionId(m.id)}
+                onClick={() => selectOpenMission(m.id)}
                 className={`qyzyl-glass-card group flex flex-col justify-between rounded-3xl p-5 text-left transition-all duration-200 hover:-translate-y-0.5 ${
                   active
                     ? 'border-[#FF682D]/60 shadow-[0_0_28px_rgba(255,104,45,0.22)]'

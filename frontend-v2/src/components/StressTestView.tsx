@@ -1424,7 +1424,10 @@ export function StressTestView({
           {/* Clean Empty-State Overlay when no base is built yet */}
           {!base && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080a10]/70 p-6 backdrop-blur-sm">
-              <div className="max-w-md rounded-3xl border border-white/14 bg-[#0b0d14]/90 p-6 text-center backdrop-blur-xl">
+              <div
+                data-tutor-target="stress-empty-cta"
+                className="max-w-md rounded-3xl border border-white/14 bg-[#0b0d14]/90 p-6 text-center backdrop-blur-xl"
+              >
                 <div className="mx-auto grid size-12 place-items-center rounded-2xl border border-[#FF682D]/35 bg-[#FF682D]/15 text-[#FF682D]">
                   <Box className="size-6" />
                 </div>
@@ -1434,18 +1437,37 @@ export function StressTestView({
                   <button
                     type="button"
                     onClick={() => onNavigate('ares')}
-                    className="lg-btn h-9 rounded-full px-4 text-xs"
+                    className={`${
+                      context.activeMission ? 'lg-btn-accent' : 'lg-btn'
+                    } h-9 rounded-full px-4 text-xs`}
                   >
                     <span className="relative z-10">{ui.btnDesigner}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('optimization')}
-                    className="lg-btn-accent h-9 rounded-full px-5 text-xs"
-                  >
-                    <Sparkles className="relative z-10 size-3.5" />
-                    <span className="relative z-10">{ui.btnOptimizer}</span>
-                  </button>
+                  {context.activeMission ? (
+                    <button
+                      type="button"
+                      onClick={onOpenTutor}
+                      className="lg-btn h-9 rounded-full px-4 text-xs"
+                    >
+                      <Sparkles className="relative z-10 size-3.5 text-[#FF682D]" />
+                      <span className="relative z-10">
+                        {locale === 'en'
+                          ? 'Ask for a Hint'
+                          : locale === 'kk'
+                            ? 'Кеңес сұрау'
+                            : 'Попросить подсказку'}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('optimization')}
+                      className="lg-btn-accent h-9 rounded-full px-5 text-xs"
+                    >
+                      <Sparkles className="relative z-10 size-3.5" />
+                      <span className="relative z-10">{ui.btnOptimizer}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1560,7 +1582,13 @@ export function StressTestView({
                       setPlaying(false);
                       setTimelineOpen(false);
                     }}
-                    title="Close timeline"
+                    title={
+                      locale === 'en'
+                        ? 'Close timeline'
+                        : locale === 'kk'
+                          ? 'Таймлайнды жабу'
+                          : 'Свернуть таймлайн'
+                    }
                     className="lg-icon-btn shrink-0 rounded-full"
                   >
                     <X className="relative z-10 size-3.5" />
@@ -1568,7 +1596,10 @@ export function StressTestView({
                 </div>
 
                 {/* Combined 3-axis Timeline Chart (Battery % + Generation kW + Radiation mSv) */}
-                <div className={fullscreen ? 'hidden' : 'border-t border-white/8 pt-3'}>
+                <div
+                  data-tutor-target="stress-chart-timeline"
+                  className={fullscreen ? 'hidden' : 'rounded-2xl border-t border-white/8 pt-3'}
+                >
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#fff5f2]">{ui.chartTlTitle}</span>
                     <span className="text-[11px] text-white/50">{ui.chartTlSub}</span>
@@ -1652,7 +1683,9 @@ export function StressTestView({
               </div>
               <div className="mt-1.5 font-mono text-xl font-bold text-[#fff5f2]">
                 {sim.evaluation.generationKW.toFixed(1)}{' '}
-                <span className="text-xs font-normal text-white/50">кВт</span>
+                <span className="text-xs font-normal text-white/50">
+                  {locale === 'en' ? 'kW' : 'кВт'}
+                </span>
               </div>
             </div>
 
@@ -1663,7 +1696,9 @@ export function StressTestView({
               </div>
               <div className="mt-1.5 font-mono text-xl font-bold text-[#fff5f2]">
                 {sim.evaluation.loadKW.toFixed(1)}{' '}
-                <span className="text-xs font-normal text-white/50">кВт</span>
+                <span className="text-xs font-normal text-white/50">
+                  {locale === 'en' ? 'kW' : 'кВт'}
+                </span>
               </div>
             </div>
 
@@ -1679,7 +1714,9 @@ export function StressTestView({
               >
                 {sim.evaluation.netKW >= 0 ? '+' : ''}
                 {sim.evaluation.netKW.toFixed(1)}{' '}
-                <span className="text-xs font-normal text-white/50">кВт</span>
+                <span className="text-xs font-normal text-white/50">
+                  {locale === 'en' ? 'kW' : 'кВт'}
+                </span>
               </div>
             </div>
 
@@ -1700,14 +1737,19 @@ export function StressTestView({
               </div>
               <div className="mt-1.5 font-mono text-xl font-bold text-amber-300">
                 {sim.evaluation.radiationDoseMilliSv.toFixed(3)}{' '}
-                <span className="text-xs font-normal text-white/50">мЗв</span>
+                <span className="text-xs font-normal text-white/50">
+                  {locale === 'en' ? 'mSv' : 'мЗв'}
+                </span>
               </div>
             </div>
           </div>
 
           {/* Primary Charts Row: Generation vs Load Bar + Battery Charge (%) */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className="qyzyl-glass-card rounded-3xl p-5">
+            <section
+              data-tutor-target="stress-chart-power-bar"
+              className="qyzyl-glass-card rounded-3xl p-5"
+            >
               <h3 className="text-sm font-bold text-[#fff5f2]">{ui.chartBarTitle}</h3>
               <p className="mt-0.5 text-[11px] text-white/55">{ui.chartBarSub}</p>
               <div className="mt-3 h-[220px] w-full">
@@ -1715,7 +1757,10 @@ export function StressTestView({
               </div>
             </section>
 
-            <section className="qyzyl-glass-card rounded-3xl p-5">
+            <section
+              data-tutor-target="stress-chart-battery"
+              className="qyzyl-glass-card rounded-3xl p-5"
+            >
               <h3 className="text-sm font-bold text-[#fff5f2]">{ui.chartBattTitle}</h3>
               <p className="mt-0.5 text-[11px] text-white/55">{ui.chartBattSub(sim.durationH)}</p>
               <div className="mt-3 h-[220px] w-full">
@@ -1726,7 +1771,10 @@ export function StressTestView({
 
           {/* Secondary Charts Row: Hourly Energy + Radiation Dose + Resource Autonomy */}
           <div className="grid gap-4 lg:grid-cols-3">
-            <section className="qyzyl-glass-card rounded-3xl p-5">
+            <section
+              data-tutor-target="stress-chart-energy"
+              className="qyzyl-glass-card rounded-3xl p-5"
+            >
               <h3 className="text-sm font-bold text-[#fff5f2]">{ui.chartEnergyTitle}</h3>
               <p className="mt-0.5 text-[11px] text-white/55">{ui.chartEnergySub}</p>
               <div className="mt-3 h-[220px] w-full">
@@ -1734,7 +1782,10 @@ export function StressTestView({
               </div>
             </section>
 
-            <section className="qyzyl-glass-card rounded-3xl p-5">
+            <section
+              data-tutor-target="stress-chart-radiation"
+              className="qyzyl-glass-card rounded-3xl p-5"
+            >
               <h3 className="text-sm font-bold text-[#fff5f2]">{ui.chartRadTitle}</h3>
               <p className="mt-0.5 text-[11px] text-white/55">{ui.chartRadSub}</p>
               <div className="mt-3 h-[220px] w-full">
@@ -1742,7 +1793,10 @@ export function StressTestView({
               </div>
             </section>
 
-            <section className="qyzyl-glass-card rounded-3xl p-5">
+            <section
+              data-tutor-target="stress-chart-resources"
+              className="qyzyl-glass-card rounded-3xl p-5"
+            >
               <h3 className="text-sm font-bold text-[#fff5f2]">{ui.chartResTitle}</h3>
               <p className="mt-0.5 text-[11px] text-white/55">{ui.chartResSub}</p>
               <div className="mt-3 h-[220px] w-full">

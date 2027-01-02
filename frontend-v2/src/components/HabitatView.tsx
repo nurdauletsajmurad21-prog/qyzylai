@@ -64,6 +64,7 @@ interface HabitatViewProps {
   context: TutorContextSnapshot;
   onNavigate: (route: RouteId) => void;
   onBaseChange: () => void;
+  onOpenTutor?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -180,11 +181,13 @@ export function HabitatView({
   context,
   onNavigate,
   onBaseChange,
+  onOpenTutor,
   onToast,
 }: HabitatViewProps) {
   const ui = HABITAT_UI[locale];
 
   const [base, setBase] = useState<SavedBase | null>(() => readSavedBase());
+  const [emptyHintDismissed, setEmptyHintDismissed] = useState(false);
   const [crew, setCrew] = useState<number>(() => Math.max(2, Math.min(24, context.crew || 6)));
   const [selected, setSelected] = useState<SelectedInfo | null>(null);
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -1366,27 +1369,71 @@ export function HabitatView({
             )}
 
             {/* Empty Canvas Hint Overlay */}
-            {totalModules === 0 && (
+            {totalModules === 0 && !emptyHintDismissed && (
               <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
-                <div className="pointer-events-auto max-w-md rounded-3xl border border-white/12 bg-[#0a0c12]/82 p-5 text-center backdrop-blur-xl">
-                  <p className="text-xs leading-relaxed text-white/75">{ui.emptyHint}</p>
-                  <div className="mt-3.5 flex flex-wrap justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleLoadPreset('outpost')}
-                      className="lg-btn h-8 rounded-full px-3.5 text-xs"
-                    >
-                      <span className="relative z-10">{ui.presetOutpost}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('optimization')}
-                      className="lg-btn-accent h-8 rounded-full px-4 text-xs"
-                    >
-                      <Sparkles className="relative z-10 size-3.5" />
-                      <span className="relative z-10">{ui.btnOpenAiOpt}</span>
-                    </button>
-                  </div>
+                <div className="pointer-events-auto relative max-w-md rounded-3xl border border-white/12 bg-[#0a0c12]/82 px-6 py-5 text-center backdrop-blur-xl">
+                  <button
+                    type="button"
+                    onClick={() => setEmptyHintDismissed(true)}
+                    aria-label={locale === 'en' ? 'Close' : locale === 'kk' ? 'Жабу' : 'Закрыть'}
+                    title={locale === 'en' ? 'Close' : locale === 'kk' ? 'Жабу' : 'Закрыть'}
+                    className="lg-icon-btn !h-7 !w-7 absolute top-3 right-3 rounded-full"
+                  >
+                    <X className="relative z-10 size-3.5" />
+                  </button>
+                  {context.activeMission ? (
+                    <>
+                      <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/14 px-3 py-0.5 font-mono text-[11px] font-bold text-amber-200">
+                        <span>🎓 {context.activeMission.code}</span>
+                        {context.activeMission.title && (
+                          <span className="font-sans font-medium text-amber-100/85">
+                            · {context.activeMission.title}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs leading-relaxed text-white/80">
+                        {ui.emptyMissionHint(context.activeMission.code)}
+                      </p>
+                      <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('academy')}
+                          className="lg-btn h-8 rounded-full px-3.5 text-xs"
+                        >
+                          <span className="relative z-10">{ui.btnToMission}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenTutor?.()}
+                          className="lg-btn-accent h-8 rounded-full px-4 text-xs"
+                        >
+                          <Sparkles className="relative z-10 size-3.5" />
+                          <span className="relative z-10">{ui.btnAskHint}</span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs leading-relaxed text-white/75">{ui.emptyHint}</p>
+                      <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleLoadPreset('outpost')}
+                          className="lg-btn h-8 rounded-full px-3.5 text-xs"
+                        >
+                          <span className="relative z-10">{ui.presetOutpost}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('optimization')}
+                          className="lg-btn-accent h-8 rounded-full px-4 text-xs"
+                        >
+                          <Sparkles className="relative z-10 size-3.5" />
+                          <span className="relative z-10">{ui.btnOpenAiOpt}</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             )}

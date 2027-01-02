@@ -1368,7 +1368,7 @@ export function TerrainView({
           </CanvasErrorBoundary>
         </section>
 
-        <section className="qyzyl-glass-card rounded-3xl p-5">
+        <section data-tutor-target="terrain-profile" className="qyzyl-glass-card rounded-3xl p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-[#fff5f2]">{ui.profileTitle}</h3>
@@ -1452,7 +1452,7 @@ export function TerrainView({
                 type="button"
                 onClick={() => setModal3dOpen(false)}
                 className="lg-icon-btn rounded-full"
-                aria-label="Close"
+                aria-label={locale === 'en' ? 'Close' : locale === 'kk' ? 'Жабу' : 'Закрыть'}
               >
                 <X className="relative z-10 size-4" />
               </button>

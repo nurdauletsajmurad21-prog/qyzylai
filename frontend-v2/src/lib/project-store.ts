@@ -657,7 +657,7 @@ export function buildLocalOfflineReply(
     if (lang === 'kk') {
       return `**${ctx.siteHeaderLabel}** алаңы (жарамдылық ${suit}): еңіс ${slope}, күн энергиясы ${solar}, мұз: ${s.ice || 'MOLA дерегі'}.\n- MOLA биіктігі неғұрлым төмен болса, атмосфера қалыңырақ болып, радиация дозасы соғұрлым аз болады.\n\n**Ойланып көр:** Осы биіктік пен еңіс үшін күн панельдері ме, әлде реактор + радиациялық пана тиімдірек пе?`;
     }
-    return `Площадка **${ctx.siteHeaderLabel}** (пригодность ${suit}): уклон ${slope}, инсоляция ${solar}, лёд: ${s.ice || 'данные MOLA'}.\n- Чем ниже высота MOLA (глубокие кратеры и каньоны), тем плотнее слой атмосферы над базой и ниже фоновая радиация.\n\n**Вопрос наставника:** С учётом высоты и уклона этой точки, на что лучше сделать ставку — на солнечные поля или на реактор и убежища?`;
+    return `Площадка **${ctx.siteHeaderLabel}** (пригодность ${suit}): уклон ${slope}, инсоляция ${solar}, лёд: ${s.ice || 'данные MOLA'}.\n- Чем ниже высота MOLA (глубокие кратеры и каньоны), тем плотнее слой атмосферы над базой и ниже фоновая радиация.\n\n**Вопрос наставника:** С учётом высоты и уклона этой точки, на что лучше сделать ставку — на солнечные панели или на реактор и убежища?`;
   }
 
   // Tab-aware offline insight: Optimizer & ML
@@ -704,12 +704,12 @@ export function buildLocalOfflineReply(
 
   if (/(физик|physics|формул|сценари)/.test(qLower)) {
     if (lang === 'en') {
-      return `Physics at **${ctx.siteHeaderLabel}** (**${ctx.durationH} h**, intensity **${Math.round(ctx.intensity * 100)}%**):\n- **Energy:** dust cuts solar by \`max(0.15, 1 − 0.8·I)\`; battery lasts \`t = E / |ΔP|\` (**${ev.totalBattKWh} kWh**).\n- **Radiation:** each shelter multiplies dose by \`0.4\` — current dose **${ev.radiationDoseMilliSv} mSv**.\n\n**Question:** At **${ev.netKW >= 0 ? '+' : ''}${ev.netKW} kW**, which constraint limits your base most right now?`;
+      return `Physics at **${ctx.siteHeaderLabel}** (**${ctx.durationH} h**, intensity **${Math.round(ctx.intensity * 100)}%**):\n- **Energy:** dust cuts solar output by max(0.15, 1 − 0.8·I); batteries last t = E / |ΔP| (**${ev.totalBattKWh} kWh**).\n- **Radiation:** each shelter multiplies dose by 0.4 — current dose **${ev.radiationDoseMilliSv} mSv**.\n\n**Question:** At **${ev.netKW >= 0 ? '+' : ''}${ev.netKW} kW**, which constraint limits your base most right now?`;
     }
     if (lang === 'kk') {
-      return `**${ctx.siteHeaderLabel}** физикасы (**${ctx.durationH} сағ**, қарқындылық **${Math.round(ctx.intensity * 100)}%**):\n- **Энергия:** шаң күн панельдерін \`max(0.15, 1 − 0.8·I)\` заңымен әлсіретеді, батарея \`t = E / |ΔP|\` (**${ev.totalBattKWh} кВт·сағ**).\n- **Радиация:** әр пана дозаны \`0.4\` есе азайтады — қазір **${ev.radiationDoseMilliSv} мЗв**.\n\n**Сұрақ:** **${ev.netKW >= 0 ? '+' : ''}${ev.netKW} кВт** кезінде базаңа ең көп қауіп төндіретін фактор қайсы?`;
+      return `**${ctx.siteHeaderLabel}** физикасы (**${ctx.durationH} сағ**, қарқындылық **${Math.round(ctx.intensity * 100)}%**):\n- **Энергия:** шаң күн панельдерін max(0.15, 1 − 0.8·I) заңымен әлсіретеді, батарея t = E / |ΔP| (**${ev.totalBattKWh} кВт·сағ**).\n- **Радиация:** әр пана дозаны 0.4 есе азайтады — қазір **${ev.radiationDoseMilliSv} мЗв**.\n\n**Сұрақ:** **${ev.netKW >= 0 ? '+' : ''}${ev.netKW} кВт** кезінде базаңа ең көп қауіп төндіретін фактор қайсы?`;
     }
-    return `Физика для **${ctx.siteHeaderLabel}** (**${ctx.durationH} ч**, интенсивность **${Math.round(ctx.intensity * 100)}%**):\n- **Энергия:** пыль гасит солнечные поля по \`max(0.15; 1 − 0.8·I)\`, а батареи держат \`t = E / |ΔP|\` (**${ev.totalBattKWh} кВт·ч**).\n- **Радиация:** каждое убежище умножает дозу на \`0.4\` — сейчас **${ev.radiationDoseMilliSv} мЗв**.\n\n**Вопрос наставника:** При балансе **${ev.netKW >= 0 ? '+' : ''}${ev.netKW} кВт** и массе **${ev.massTonnes} т**, какое ограничение сейчас критичнее всего?`;
+    return `Физика для **${ctx.siteHeaderLabel}** (**${ctx.durationH} ч**, интенсивность **${Math.round(ctx.intensity * 100)}%**):\n- **Энергия:** пыль гасит солнечные панели по формуле max(0.15; 1 − 0.8·I), а батареи держат t = E / |ΔP| (**${ev.totalBattKWh} кВт·ч**).\n- **Радиация:** каждое убежище умножает дозу на 0.4 — сейчас **${ev.radiationDoseMilliSv} мЗв**.\n\n**Вопрос наставника:** При энергобалансе **${ev.netKW >= 0 ? '+' : ''}${ev.netKW} кВт** и массе **${ev.massTonnes} т**, какое ограничение сейчас критичнее всего?`;
   }
 
   const issues: string[] = [];

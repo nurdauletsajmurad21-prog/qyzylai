@@ -59,9 +59,12 @@ const OV_COPY = {
     emptyTitle: '3D-база ещё не собрана',
     emptyDesc:
       'Сгенерируй оптимальную марсианскую базу за 1 клик в «ИИ-оптимизации» или собери её вручную в 3D-конструкторе.',
+    emptyMissionDesc: (code: string) =>
+      `Активна миссия ${code}: собери базу вручную в 3D-конструкторе из каталога модулей, чтобы честно выполнить задание.`,
     buildWithAi: 'Собрать с ИИ',
+    askHint: 'Попросить подсказку',
     energyTitle: 'Энергобаланс за сутки (24 ч)',
-    energySub: 'Генерация (реактор + солнечные поля) против нагрузки базы',
+    energySub: 'Генерация (реактор + солнечные панели) против нагрузки базы',
     energyGen: 'Генерация (кВт)',
     energyLoad: 'Потребление (кВт)',
     energyEmpty: 'Соберите или примените 3D-базу, чтобы увидеть суточный график генерации и нагрузки.',
@@ -94,9 +97,12 @@ const OV_COPY = {
     emptyTitle: '3D-база әлі құрастырылмаған',
     emptyDesc:
       '«AI-оңтайландыру» арқылы 1 басумен оптималды база жасаңыз немесе 3D-конструкторда қолмен құрыңыз.',
+    emptyMissionDesc: (code: string) =>
+      `${code} миссиясы белсенді: тапсырманы адал орындау үшін базаны 3D-конструкторда қолмен құрастырыңыз.`,
     buildWithAi: 'ЖИ-мен құрастыру',
+    askHint: 'Кеңес сұрау',
     energyTitle: 'Тәуліктік энергия теңгерімі (24 сағ)',
-    energySub: 'Өндіру (реактор + күн өрістері) және база жүктемесі',
+    energySub: 'Өндіру (реактор + күн панельдері) және база жүктемесі',
     energyGen: 'Өндіру (кВт)',
     energyLoad: 'Тұтыну (кВт)',
     energyEmpty: 'Тәуліктік энергия графигін көру үшін 3D-база құрастырыңыз немесе ЖИ шешімін қолданыңыз.',
@@ -129,9 +135,12 @@ const OV_COPY = {
     emptyTitle: 'No 3D Base Built Yet',
     emptyDesc:
       'Generate a Pareto-optimal Mars habitat in one click with AI Optimization, or assemble it manually in the Designer.',
+    emptyMissionDesc: (code: string) =>
+      `Mission ${code} active: assemble your habitat manually in the 3D Designer to complete the practical challenge honestly.`,
     buildWithAi: 'Build with AI',
+    askHint: 'Ask for a Hint',
     energyTitle: '24-Hour Energy Balance',
-    energySub: 'Generation (reactor + solar fields) vs habitat power load',
+    energySub: 'Generation (reactor + solar panels) vs habitat power load',
     energyGen: 'Generation (kW)',
     energyLoad: 'Consumption (kW)',
     energyEmpty: 'Build or apply a 3D base to plot its 24-hour Martian power generation and load curve.',
@@ -153,13 +162,15 @@ function buildRecommendations(
   const items: RecommendationItem[] = [];
 
   if (!context.hasBase || !ev) {
+    const mc = context.activeMission?.code;
     if (locale === 'en') {
       return [
         {
           level: 'warn',
-          title: 'No saved 3D configuration yet',
-          detail:
-            'Run AI Optimization and click "Apply to 3D Base" to generate a balanced, collision-free Mars base.',
+          title: mc ? `Mission ${mc}: base not built yet` : 'No saved 3D configuration yet',
+          detail: mc
+            ? 'Open the 3D Designer and assemble your habitat manually from the catalog, or ask QYZYL AI for a physics hint.'
+            : 'Run AI Optimization and click "Apply to 3D Base" to generate a balanced, collision-free Mars base.',
         },
       ];
     }
@@ -167,18 +178,20 @@ function buildRecommendations(
       return [
         {
           level: 'warn',
-          title: 'Сақталған 3D-база әлі жоқ',
-          detail:
-            '«AI-оңтайландыру» бөлімінде эволюцияны іске қосып, «3D-базаға қолдану» батырмасын басыңыз.',
+          title: mc ? `${mc} миссиясы: база әлі жиналмаған` : 'Сақталған 3D-база әлі жоқ',
+          detail: mc
+            ? '3D-конструкторды ашып, базаны каталогтан қолмен құрастырыңыз немесе QYZYL AI-дан кеңес сұраңыз.'
+            : '«AI-оңтайландыру» бөлімінде эволюцияны іске қосып, «3D-базаға қолдану» батырмасын басыңыз.',
         },
       ];
     }
     return [
       {
         level: 'warn',
-        title: 'База ещё не создана',
-        detail:
-          'Запусти «ИИ-оптимизацию» и нажми «Применить в 3D-базу», чтобы мгновенно получить сбалансированную раскладку.',
+        title: mc ? `Миссия ${mc}: база ещё не собрана` : 'База ещё не создана',
+        detail: mc
+          ? 'Открой 3D-конструктор и собери базу вручную из каталога модулей справа, либо попроси подсказку у QYZYL AI.'
+          : 'Запусти «ИИ-оптимизацию» и нажми «Применить в 3D-базу», чтобы мгновенно получить сбалансированную раскладку.',
       },
     ];
   }
@@ -215,18 +228,18 @@ function buildRecommendations(
         ? {
             level: 'critical',
             title: `Power deficit ${ev.netKW} kW (${ev.generationKW} / ${ev.loadKW} kW)`,
-            detail: `Batteries (${ev.totalBattKWh} kWh) last ~${ev.hoursToPowerLoss ?? 0} h. Add a Reactor (+10 kW) or Solar Field.`,
+            detail: `Batteries (${ev.totalBattKWh} kWh) last ~${ev.hoursToPowerLoss ?? 0} h. Add a Reactor (+10 kW) or Solar Panel.`,
           }
         : locale === 'kk'
           ? {
               level: 'critical',
               title: `Қуат тапшылығы ${ev.netKW} кВт (${ev.generationKW} / ${ev.loadKW} кВт)`,
-              detail: `Батареялар (${ev.totalBattKWh} кВт·сағ) шамамен ${ev.hoursToPowerLoss ?? 0} сағ жетеді. Реактор (+10 кВт) немесе күн өрісін қосыңыз.`,
+              detail: `Батареялар (${ev.totalBattKWh} кВт·сағ) шамамен ${ev.hoursToPowerLoss ?? 0} сағ жетеді. Реактор (+10 кВт) немесе күн панелін қосыңыз.`,
             }
           : {
               level: 'critical',
               title: `Дефицит энергии ${ev.netKW} кВт (${ev.generationKW} / ${ev.loadKW} кВт)`,
-              detail: `Запаса батарей (${ev.totalBattKWh} кВт·ч) хватит на ~${ev.hoursToPowerLoss ?? 0} ч. Добавь Реактор (+10 кВт) или Солнечное поле.`,
+              detail: `Запаса батарей (${ev.totalBattKWh} кВт·ч) хватит на ~${ev.hoursToPowerLoss ?? 0} ч. Добавь Реактор (+10 кВт) или Солнечную панель.`,
             }
     );
   }
@@ -248,7 +261,7 @@ function buildRecommendations(
           : {
               level: 'warn',
               title: 'Зависимость от Солнца в пылевую бурю',
-              detail: 'Пыль резко снижает выработку солнечных полей — 1 Реактор даст независимые 10 кВт.',
+              detail: 'Пыль резко снижает выработку солнечных панелей — 1 Реактор даст независимые 10 кВт.',
             }
     );
   }
@@ -580,7 +593,11 @@ export function OverviewShell({
             {ev ? `${ev.survivalScore}%` : '—'}
           </div>
           <div className="mt-1 font-mono text-[11px] text-white/50">
-            {ev ? `${context.crew} ${ov.crewUnit} · ${context.durationH} h` : ov.noBase}
+            {ev
+              ? `${context.crew} ${ov.crewUnit} · ${context.durationH} ${
+                  locale === 'en' ? 'h' : locale === 'kk' ? 'сағ' : 'ч'
+                }`
+              : ov.noBase}
           </div>
         </div>
       </div>
@@ -610,16 +627,39 @@ export function OverviewShell({
                 </div>
                 <h3 className="text-base font-bold text-[#fff5f2]">{ov.emptyTitle}</h3>
                 <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/55">
-                  {ov.emptyDesc}
+                  {context.activeMission
+                    ? ov.emptyMissionDesc(context.activeMission.code)
+                    : ov.emptyDesc}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('optimization')}
-                  className="lg-btn-accent mt-4 h-10 rounded-full px-5 text-sm"
-                >
-                  <Sparkles className="relative z-10 size-4" />
-                  <span className="relative z-10">{ov.buildWithAi}</span>
-                </button>
+                {context.activeMission ? (
+                  <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('ares')}
+                      className="lg-btn-accent h-10 rounded-full px-5 text-xs"
+                    >
+                      <Box className="relative z-10 size-4" />
+                      <span className="relative z-10">{ov.openDesigner}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenTutor}
+                      className="lg-btn h-10 rounded-full px-4 text-xs"
+                    >
+                      <Sparkles className="relative z-10 size-3.5 text-[#FF682D]" />
+                      <span className="relative z-10">{ov.askHint}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('optimization')}
+                    className="lg-btn-accent mt-4 h-10 rounded-full px-5 text-sm"
+                  >
+                    <Sparkles className="relative z-10 size-4" />
+                    <span className="relative z-10">{ov.buildWithAi}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -692,7 +732,10 @@ export function OverviewShell({
 
       {/* Bottom Split: 24h Energy Balance Chart + Quick Access Modules */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.95fr)]">
-        <section className="qyzyl-glass-card rounded-3xl p-5">
+        <section
+          data-tutor-target="overview-energy-chart"
+          className="qyzyl-glass-card rounded-3xl p-5"
+        >
           <div className="mb-3">
             <h2 className="text-sm font-bold text-[#fff5f2]">{ov.energyTitle}</h2>
             <p className="mt-0.5 text-xs text-white/50">{ov.energySub}</p>
@@ -706,11 +749,15 @@ export function OverviewShell({
               <p className="max-w-sm text-xs leading-relaxed text-white/50">{ov.energyEmpty}</p>
               <button
                 type="button"
-                onClick={() => onNavigate('optimization')}
+                onClick={() =>
+                  context.activeMission ? onOpenTutor() : onNavigate('optimization')
+                }
                 className="lg-btn mt-3 h-9 rounded-full px-4 text-xs"
               >
                 <Sparkles className="relative z-10 size-3.5 text-[#FF682D]" />
-                <span className="relative z-10">{ov.buildWithAi}</span>
+                <span className="relative z-10">
+                  {context.activeMission ? ov.askHint : ov.buildWithAi}
+                </span>
               </button>
             </div>
           )}
